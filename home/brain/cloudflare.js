@@ -8,6 +8,7 @@ export async function complete({ baseUrl, model, system, user, signal, fetch = g
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       // Without this the model thinks aloud first, which is slower and eats the free daily allowance.
       chat_template_kwargs: { enable_thinking: false },
+      temperature: 0.2,
       max_tokens: 256,
       stream: false,
     }),

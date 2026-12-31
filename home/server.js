@@ -158,7 +158,7 @@ export function createApp({ config, store = createStore(config), bench = createB
       const check = checks.get(m[1]);
       if (!check) throw new HttpError(404, "Decoy doesn't have that one.");
       if (!check.verdict) throw new HttpError(409, 'Wait until the check has an answer.');
-      return json(res, 200, await brain.answer(check, text.slice(0, 500)));
+      return json(res, 200, await brain.answer(check, text.slice(0, 500), await memory.others(check)));
     }
     throw new HttpError(404, "There's nothing at that address.");
   }

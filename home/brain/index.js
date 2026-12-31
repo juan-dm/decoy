@@ -33,6 +33,6 @@ export function createBrain(config, store, { fetch } = {}) {
     get name() { return enabled() ? 'model' : 'rules'; },
     choose: (input) => choose(input, ask),
     explain: (input) => explain(input, ask),
-    answer: (check, question) => answer(check, question, ask),
+    answer: (check, question, others) => answer(check, question, ask, others),
   };
 }

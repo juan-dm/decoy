@@ -45,7 +45,7 @@ export function loadConfig(env = process.env) {
     modelName: env.MODEL_NAME || '@cf/google/gemma-4-26b-a4b-it',
     // Which Cloudflare account the model runs in. An identifier, not a key.
     modelAccount: /^[0-9a-f]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? '') ? env.CLOUDFLARE_ACCOUNT_ID : '',
-    modelDailyCalls: int(env.MODEL_DAILY_CALLS, 300),
+    modelDailyCalls: int(env.MODEL_DAILY_CALLS, 1500),
     // Not read from the environment; tests shorten them.
     modelTimeoutMs: 8000,
     // The bench allows two minutes to fetch and a minute for each of three acts.

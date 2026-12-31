@@ -52,7 +52,7 @@ const DENIES_ALARM = /\b(don't|do not|never)\s+(take|install|use)/gi;
  */
 export function vet(reply, { level, facts = [], name = '', max = MAX_WORDS } = {}) {
   if (typeof reply !== 'string') return null;
-  const text = reply.replace(/[*_`#]+/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\s]+/g, ' ').trim();
+  const text = reply.replace(/<\/?[a-z_]+>/g, '').replace(/[*_`#]+/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\s]+/g, ' ').trim();
   if (!text || words(text).length > max || LINK.test(text)) return null;
   // Only a distinctive name is set aside: a package called "safe" must not excuse the word.
   let own = /[.@/-]/.test(name) ? text.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ') : text;

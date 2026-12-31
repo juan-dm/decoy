@@ -57,9 +57,10 @@ export function createAfter({ config, store, box, memory }) {
       // Oldest first, so the newest are also the newest in Box.
       for (const { view } of store.recent(200).reverse()) {
         if (services.includes(memory)) line.push({ what: 'memory', job: () => memory.remember(view) });
-        if (services.includes(box) && !this.filed(view) && store.reserve('reports', config.dailyReports)) line.push({ what: 'box', job: () => fileCheck(view) });
+        if (services.includes(box) && !this.filed(view)) line.push({ what: 'box', job: () => fileCheck(view) });
       }
-      for (const s of services) store.set(`caughtup:${s.name}`, true);
+      // Noted last, so a restart halfway starts over. What is there already is left alone or replaced by the same.
+      line.push({ what: 'catching up', job: async () => { for (const s of services) store.set(`caughtup:${s.name}`, true); } });
       if (!working) work();
     },
     morning(report) {

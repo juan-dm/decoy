@@ -134,7 +134,9 @@ test('a service connected later gets the public checks it missed, once', async (
   const home = await startApp({ internet: fakeInternet({ services: { box: box.handle, pinecone: pine.handle }, packages: PACKS }), env: both, store });
   t.after(home.close);
   home.app.after.catchUp();
+  assert.equal(store.get('caughtup:box'), undefined); // not before the work is done
   await until(() => !home.app.after.busy());
+  assert.equal(store.get('caughtup:box'), true);
   assert.deepEqual([...pine.vectors.keys()].sort(), ['puppeteer@25.0.0', 'sqlite3@6.0.1']);
   assert.equal(box.files.size, 4);
   const calls = box.calls.length + pine.calls.length;
@@ -165,6 +167,8 @@ test('packages that do the same thing are found, in words from their own recordi
   const { data } = await home.call('GET', `/api/checks/${view.id}/others`);
   assert.deepEqual(data, { others: [{ id: sqlite.id, name: 'sqlite3', version: sqlite.to, text: 'Downloads something from github.com while installing' }], filed: null });
   for (const v of pine.vectors.values()) assert.deepEqual(Object.keys(v.metadata), ['name', 'version']);
+  const asked = await home.call('POST', `/api/checks/${view.id}/ask`, { text: 'Could this be normal for this package?' });
+  assert.match(asked.data.reply, /sqlite3 did something like it/);
 });
 
 test('a theft is never set beside an ordinary habit, and the staged one is not remembered', async (t) => {

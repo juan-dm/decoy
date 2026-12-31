@@ -77,7 +77,7 @@ Colours on the page follow the rules: red only for what makes a `stop`, amber fo
 | Checks per visitor | 30 an hour |
 | Projects per visitor | 6 an hour |
 | Waiting line | 40 runs, then a friendly 503 |
-| Model calls | 300 a day (`MODEL_DAILY_CALLS`) |
+| Model calls | 1,500 a day (`MODEL_DAILY_CALLS`), under half of what Workers AI gives away |
 | Reports to Box | 100 a day (`DAILY_REPORTS`) |
 | Searches in Pinecone | 2,000 a day (`DAILY_SEARCHES`), 200 an hour per visitor |
 | Body size | 8 KB, projects 3 MB |
