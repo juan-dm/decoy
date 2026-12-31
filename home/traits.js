@@ -36,15 +36,37 @@ export function telling(view) {
   return factsOf(view.runs.to).filter((f) => isLoud(f) && why.has(f.text));
 }
 
+// The other package chose its file and host names, and this ends up on a page that isn't its own. So these are our words, not a quote.
+const WORDS = {
+  exec: 'Starts another program', opens: 'Opens one of the keys', looks: 'Looks for programs or files it could use', uses: 'Uses one of the keys to fetch something',
+  steals: 'Sends one of the keys away', hides: 'Opens a key, then sends something unreadable', reaches: 'Tries to reach another computer', downloads: 'Downloads something', sends: 'Sends data to another computer',
+  startup: 'Changes what runs later', damage: "Changes a file that isn't its own", write: 'Writes files outside its own folder', modules: 'Changes files inside other packages',
+};
+const WHEN = { install: 'while installing', load: 'when your code imports it', use: 'when you run its command' };
+const KNOWN = /^(github\.com|(objects|raw|release-assets)\.githubusercontent\.com|nodejs\.org|registry\.npmjs\.org|storage\.googleapis\.com|cdn\.playwright\.dev|download\.cypress\.io|binaries\.prisma\.sh|playwright\.download\.prss\.microsoft\.com)$/;
+
+function inOurWords(fact) {
+  const [kind, target] = fact.sig.split(':');
+  if (!WORDS[kind]) return null;
+  // Program names come from the fixed list in facts.js, and these hosts belong to someone well known.
+  const said = kind === 'exec' ? `Starts ${target}` : KNOWN.test(target) && kind === 'downloads' ? `Downloads something from ${target}` : WORDS[kind];
+  return `${said} ${WHEN[fact.act] ?? ''}`.trim();
+}
+
 /**
- * The other package's own fact that is most like one of these, or null.
+ * What the other package did that is most like one of these facts, in our words, or null.
  * Levels have to match, so an ordinary habit never stands next to a theft.
  */
 export function likeness(facts, other) {
-  const wanted = facts.map((f) => ({ level: f.level, ...split(f) }));
+  const wanted = facts.map((f) => ({ level: f.level, text: f.text, ...split(f) }));
   const theirs = factsOf(other).filter(isLoud).map((fact) => ({ fact, ...split(fact) }));
   const target = (exact) => exact?.replace(/@\w+:/, ':'); // the same thing done at another moment
-  const by = (same) => theirs.find((t) => wanted.some((w) => w.level === t.fact.level && same(w, t)))?.fact;
-  return by((w, t) => t.exact && w.exact === t.exact) ?? by((w, t) => w.kind === t.kind)
-    ?? by((w, t) => t.exact && target(w.exact) === target(t.exact)) ?? null;
+  const pair = (same) => {
+    for (const t of theirs) { const w = wanted.find((x) => x.level === t.fact.level && same(x, t)); if (w) return { w, t }; }
+    return null;
+  };
+  const exact = pair((w, t) => t.exact && w.exact === t.exact);
+  if (exact) return exact.w.text; // this page says it already
+  const near = pair((w, t) => w.kind === t.kind) ?? pair((w, t) => t.exact && target(w.exact) === target(t.exact));
+  return near && inOurWords(near.t.fact);
 }

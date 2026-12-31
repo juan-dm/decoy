@@ -6,7 +6,7 @@ const WHEN = { install: 'while installing', load: 'when your code imports it', u
 // Folders in your project that tools fill with their own output. Anything else in there is yours, and may decide what runs next.
 const OUTPUT = /^shop\/(dist|build|out|output|coverage|tmp|temp|logs?|\.(nx|next|nuxt|output|turbo|cache|parcel-cache|svelte-kit|angular)|[^/]+\.(log|tsbuildinfo))(\/|$)/;
 /** Facts that say the run was not fully seen. They are about Decoy, not about the package. */
-export const isBlind = (f) => f.sig === 'cut' || f.sig.startsWith('stuck:');
+export const isBlind = (f) => /^(cut|stuck:|missed:)/.test(f.sig);
 const OPENED = { link: 'Makes a second name for', move: 'Moves', hidden: 'Gets at' };
 const DAMAGED = { delete: 'Deletes', move: 'Moves' };
 export const LEVELS = ['info', 'ask', 'stop'];

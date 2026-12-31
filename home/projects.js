@@ -114,12 +114,12 @@ export async function planProject({ pkg, lock }, registry) {
  * Gives every item a check id at once, then tries them a few at a time so one project can't fill the line.
  * `onUpdate` is called whenever an item changes.
  */
-export async function runItems(items, checks, { listed = true, onUpdate = () => {}, waitMs = 500 } = {}) {
+export async function runItems(items, checks, { listed = true, owner = false, allow, onUpdate = () => {}, waitMs = 500 } = {}) {
   const held = [];
   for (const item of items) {
     const entry = { item, handle: null };
     try {
-      entry.handle = await checks.create(item, { listed, hold: true });
+      entry.handle = await checks.create(item, { listed, owner, allow, hold: true });
       item.checkId = entry.handle.id;
     } catch (err) {
       finishItem(item, null, err.status ? err.message : "Decoy couldn't look this one up.");
@@ -231,7 +231,7 @@ export function createProjects({ checks, runs, registry, fetch }) {
     commands: p.commands,
   });
 
-  async function work(project, files) {
+  async function work(project, files, allow) {
     try {
       const plan = await planProject(await files(), registry);
       project.title = project.title || plan.title;
@@ -239,7 +239,7 @@ export function createProjects({ checks, runs, registry, fetch }) {
       project.skipped = plan.skipped;
       project.items = plan.items.map((item) => ({ ...item, checkId: null, state: 'waiting' }));
       project.state = 'running';
-      await runItems(project.items, checks, { listed: false }); // a list of someone's packages is not for the public page
+      await runItems(project.items, checks, { listed: false, allow }); // a list of someone's packages is not for the public page
       project.items.sort((a, b) => RANK[a.level ?? 'none'] - RANK[b.level ?? 'none']);
       project.commands = buildCommands(project.items);
       project.state = 'done';
@@ -250,7 +250,7 @@ export function createProjects({ checks, runs, registry, fetch }) {
     }
   }
 
-  function create(input) {
+  function create(input, { allow } = {}) {
     let title = '';
     let files;
     if (input.sample === true) {
@@ -273,7 +273,7 @@ export function createProjects({ checks, runs, registry, fetch }) {
     const project = { id: randomBytes(9).toString('base64url'), title, state: 'waiting', packages: 0, skipped: 0, items: [], commands: [] };
     if (projects.size >= MAX_PROJECTS) projects.delete(projects.keys().next().value);
     projects.set(project.id, project);
-    work(project, files);
+    work(project, files, allow);
     return project.id;
   }
 

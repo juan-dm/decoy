@@ -23,6 +23,6 @@ export async function choose({ to, from, level }, ask) {
   );
   const match = /^\W*(yes|no)\b[\s:,.-]*([\s\S]*)$/i.exec(reply ?? '');
   if (match?.[1].toLowerCase() !== 'yes') return rule;
-  const why = vet(match[2], { facts: [...now.values()], name: to.name, max: MAX_WHY });
+  const why = vet(match[2], { facts: [...now.values()], name: to.name, level: 'ask', max: MAX_WHY });
   return { why: why && words(why).length > 2 ? why : 'It has an install script, and some scripts act differently on a build server.' };
 }

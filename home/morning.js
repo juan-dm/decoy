@@ -80,7 +80,7 @@ export function createMorning({ config, store, checks, registry, fetch = globalT
     if (pkgText === null) throw new Error('no package.json');
     const { pkg, lock } = parseFiles(pkgText, await file('package-lock.json'));
     const items = (await planProject({ pkg, lock }, registry)).items.map((item) => ({ ...item, checkId: null, state: 'waiting' }));
-    await runItems(items, checks, { listed: false });
+    await runItems(items, checks, { listed: false, owner: true });
     const changed = items.map((item) => ({ item, check: item.checkId && checks.get(item.checkId) }))
       .filter(({ item, check }) => check?.verdict && isNews(item, check));
     const morning = {

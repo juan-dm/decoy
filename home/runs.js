@@ -108,7 +108,7 @@ export function createRuns({ store, bench, config, now = Date.now }) {
    * A job for name@version: remembered, already in line, or new.
    * @returns {{view:object, started:boolean, promise:Promise<object>}}
    */
-  function get(name, version, { ci = false, front = false } = {}) {
+  function get(name, version, { ci = false, front = false, share = 'visitor', allow = () => true } = {}) {
     const key = keyOf(name, version, ci);
     const running = inflight.get(key);
     if (running) return running;
@@ -119,9 +119,12 @@ export function createRuns({ store, bench, config, now = Date.now }) {
     const saved = remembered(name, version, ci);
     if (saved) return old(saved);
     if (!room()) throw new HttpError(503, 'The line is full right now. Try again in a few minutes.');
-    if (!store.reserve('runs', config.dailyRuns)) {
-      const last = store.getRun(name, version, ci);
-      if (last) return old(last);
+    // The demo has its own small budget, or pressing its button all day would leave nothing for anyone's packages.
+    const last = isStaged(name) && store.getRun(name, version, ci);
+    if (last && !store.reserve('demo', config.dailyDemos)) return old(last);
+    if (!last && share === 'visitor' && !allow()) throw new HttpError(429, "You've had your share of new runs for today. Packages Decoy already knows still work.");
+    // What is kept back is for the morning run and for a second try a check turns out to need.
+    if (!last && !store.reserve('runs', config.dailyRuns - (share === 'visitor' ? config.keptRuns : 0))) {
       throw new HttpError(429, 'Decoy has done all the new runs it can today. Packages it already knows still work.');
     }
     const job = { key, name, version, ci, staged: isStaged(name), view: blank(name, version, ci), started: false };

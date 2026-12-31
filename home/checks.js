@@ -35,7 +35,7 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
     if (error) check.error = error;
     store.saveCheck(check.key, view(check), check.listed);
     live.delete(check.id);
-    if (state === 'failed') byKey.delete(check.key);
+    if (state === 'failed' || check.missed) byKey.delete(check.key); // the next one to ask gets a full try
     check.finish(view(check));
     if (state === 'done' && check.listed) onListed(view(check));
   }
@@ -48,13 +48,16 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
       const again = await brain.choose({ to, from, level: verdict.level });
       if (again) {
         try {
-          check.jobs.extra = runs.get(check.name, check.to, { ci: true, front: true });
+          check.jobs.extra = runs.get(check.name, check.to, { ci: true, front: true, share: 'extra' });
           check.extraWhy = again.why;
           extra = [await check.jobs.extra.promise];
           verdict = judge({ to, from, extra });
         } catch (err) {
-          // The extra try is a bonus. Without it the check still stands on the runs it has.
+          // The check still stands on the runs it has.
+          // But a try that was called for and didn't happen is something the reader has to know.
           console.error(`[checks] extra run of ${check.name}@${check.to}: ${err.message}`);
+          verdict = judge({ to, from, missed: true });
+          check.missed = true;
           delete check.jobs.extra;
           delete check.extraWhy;
         }
@@ -77,16 +80,18 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
     const sides = [...(check.from ? [['from', check.from]] : []), ['to', check.to]];
     const fresh = sides.filter(([, v]) => !runs.known(check.name, v, false)).length;
     if (fresh && !runs.room(fresh)) throw new HttpError(503, 'The line is full right now. Try again in a few minutes.');
-    for (const [side, version] of sides) check.jobs[side] = runs.get(check.name, version);
+    for (const [side, version] of sides) check.jobs[side] = runs.get(check.name, version, { share: check.owner ? 'owner' : 'visitor', allow: check.allow });
     check.started = true;
     work(check);
   }
 
   /**
    * @param listed false keeps it out of the public list of recent checks. Only a name typed on the start page is listed.
+   * @param owner  true for the morning run, which has a part of the day's runs to itself
+   * @param allow  asked before each new run; false means this visitor has had their share
    * @param hold   true makes the id without queueing anything yet; call `start` later
    */
-  async function create({ name, to, from } = {}, { listed = true, hold = false } = {}) {
+  async function create({ name, to, from } = {}, { listed = true, hold = false, owner = false, allow } = {}) {
     if (!validName(name)) throw new HttpError(400, "That isn't a package name.");
     for (const v of [to, from]) {
       if (v !== undefined && v !== null && typeof v !== 'string') throw new HttpError(400, "That isn't a version.");
@@ -97,6 +102,7 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
     if (![toVersion, fromVersion ?? '0'].every((v) => VERSION.test(v))) throw new HttpError(400, "That isn't a version.");
     const key = `${name} ${fromVersion ?? ''} ${toVersion}`;
 
+    let made = false;
     let check = live.get(byKey.get(key));
     if (!check) {
       const saved = byKey.has(key) && runs.known(name, toVersion) && store.getCheck(byKey.get(key));
@@ -107,7 +113,8 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
         }
         return { id: saved.id, start: () => {}, done: Promise.resolve(saved) };
       }
-      check = { id: randomBytes(9).toString('base64url'), key, name, from: fromVersion, to: toVersion, listed, jobs: {} };
+      check = { id: randomBytes(9).toString('base64url'), key, name, from: fromVersion, to: toVersion, listed, owner, allow, jobs: {} };
+      made = true;
       check.done = new Promise((finish) => { check.finish = finish; });
       live.set(check.id, check);
       byKey.set(key, check.id);
@@ -123,7 +130,7 @@ export function createChecks({ store, registry, runs, brain, onListed = () => {}
       try {
         start(check);
       } catch (err) {
-        handle.fail(err.message);
+        if (made) handle.fail(err.message); // someone else's check goes on waiting for its turn
         throw err;
       }
     }

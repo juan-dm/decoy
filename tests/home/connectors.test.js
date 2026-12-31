@@ -1,14 +1,18 @@
 // Box, Pinecone and the model, each through a stand-in for Fly's gateway.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, fakeInternet, sample } from './fake.js';
-import { findConnectors } from '../../home/connectors.js';
+import { startApp, fakeBench, fakeInternet, sample } from './fake.js';
+import { findConnectors, keepLooking } from '../../home/connectors.js';
 import { loadConfig } from '../../home/config.js';
 import { complete } from '../../home/brain/cloudflare.js';
 import { choose } from '../../home/brain/choose.js';
 import { checkName, checkReport, fileName } from '../../home/report.js';
 import { SIZE, vectorOf, likeness } from '../../home/traits.js';
 import { createStore } from '../../home/store.js';
+import { createAfter } from '../../home/after.js';
+import { createBox } from '../../home/box.js';
+import { createMemory } from '../../home/memory.js';
+import { vet } from '../../home/brain/text.js';
 import { runFrom } from '../../scripts/sample-checks.js';
 
 const run = (name) => runFrom(sample(name).map((l) => JSON.stringify(l)).join('\n'));
@@ -50,8 +54,8 @@ function fakePinecone({ extra = [] } = {}) {
     const data = JSON.parse(body);
     if (path === '/indexes') return data.dimension === SIZE ? json(201, {}) : json(400, {});
     if (path.endsWith('/vectors/upsert')) { for (const v of data.vectors) pine.vectors.set(v.id, v); return json(200, {}); }
-    const matches = [...pine.vectors.values()].map((v) => ({ id: v.id, score: dot(v.values, data.vector), metadata: v.metadata })).sort((a, b) => b.score - a.score);
-    return json(200, { matches: [...extra, ...matches] });
+    const matches = [...pine.vectors.values()].filter((v) => v.metadata.name !== data.filter?.name?.$ne).map((v) => ({ id: v.id, score: dot(v.values, data.vector), metadata: v.metadata })).sort((a, b) => b.score - a.score);
+    return json(200, { matches: [...extra, ...matches].slice(0, data.topK) });
   };
   return pine;
 }
@@ -61,16 +65,26 @@ const both = { BOX_BASE_URL: 'http://box.test', PINECONE_BASE_URL: 'http://pinec
 test('only a connected service at the gateway is used, and only the one asked for', async () => {
   const find = (answers) => async ([, , name]) => JSON.stringify(answers[name] ?? { match: 'none' });
   const at = (provider, url) => ({ match: 'connected', connector: { provider, gateway_base_url: url } });
-  const good = await findConnectors(loadConfig({ CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32) }), find({
+  const good = loadConfig({ CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32) });
+  const all = await findConnectors(good, find({
     cloudflare_workers_ai: at('cloudflare_workers_ai', 'http://sprite.internal/v1/gateway/cloudflare_workers_ai/x/'),
     box: at('box', 'http://sprite.internal/v1/gateway/box/y'),
     pinecone: at('box', 'http://sprite.internal/v1/gateway/box/y'), // a loose match for something else
     github: at('github', 'https://evil.example/v1/gateway/github/z'),
   }));
   assert.equal(good.modelBaseUrl, `http://sprite.internal/v1/gateway/cloudflare_workers_ai/x/accounts/${'a'.repeat(32)}`);
+  assert.equal(all, true);
   assert.deepEqual([good.boxBaseUrl, good.pineconeBaseUrl, good.githubBaseUrl], ['http://sprite.internal/v1/gateway/box/y', '', '']);
-  const none = await findConnectors(loadConfig({}), async () => { throw new Error('no gateway'); });
-  assert.deepEqual([none.modelBaseUrl, none.boxBaseUrl, none.pineconeBaseUrl], ['', '', '']);
+});
+
+test('a service that did not answer at the start is asked again', async () => {
+  const config = loadConfig({});
+  let asked = 0, looks = 0;
+  await keepLooking(config, { waits: [5], onLook: () => { looks += 1; }, run: async ([, , name]) => {
+    if (++asked <= 3) throw new Error('slow');
+    return JSON.stringify({ match: 'connected', connector: { provider: name, gateway_base_url: `http://sprite.internal/v1/gateway/${name}/x` } });
+  } });
+  assert.deepEqual([looks, config.boxBaseUrl, config.pineconeBaseUrl], [2, 'http://sprite.internal/v1/gateway/box/x', 'http://sprite.internal/v1/gateway/pinecone/x']);
 });
 
 test('the model is asked in the shape Workers AI wants, and both answer shapes are read', async () => {
@@ -123,26 +137,27 @@ test('a public check is filed in Box, once a day, and a later one becomes a new 
   assert.equal(box.folders.size, 2);
 });
 
-test('a service connected later gets the public checks it missed, once', async (t) => {
-  const store = createStore({ dataDir: ':memory:' });
-  const before = await startApp({ internet: fakeInternet({ packages: PACKS }), store });
-  t.after(before.close);
+test('what could not be filed waits in the store, through failures and restarts', async (t) => {
+  let later = 0;
+  const now = () => Date.now() + later;
+  const store = createStore({ dataDir: ':memory:', now }), broken = fakeBox({ broken: true });
+  const before = await startApp({ internet: fakeInternet({ services: { box: broken.handle }, packages: PACKS }), env: { BOX_BASE_URL: 'http://box.test' }, store });
   await before.check({ name: 'puppeteer' });
   await before.check({ name: 'sqlite3' });
   await before.call('GET', '/api/verdict?name=ngrok');
+  await until(() => !before.app.after.busy() && broken.calls.length >= 2);
+  assert.equal(store.todo(), 4); // two reports that failed, and two for a service that isn't connected yet
+  await before.close();
   const box = fakeBox(), pine = fakePinecone();
-  const home = await startApp({ internet: fakeInternet({ services: { box: box.handle, pinecone: pine.handle }, packages: PACKS }), env: both, store });
-  t.after(home.close);
-  home.app.after.catchUp();
-  assert.equal(store.get('caughtup:box'), undefined); // not before the work is done
-  await until(() => !home.app.after.busy());
-  assert.equal(store.get('caughtup:box'), true);
+  later = 120_000;
+  const after = createAfter({ config: loadConfig({}), store, now,
+    box: createBox({ config: { boxBaseUrl: 'http://box.test' }, store, fetch: fakeInternet({ services: { box: box.handle } }).fetch }),
+    memory: createMemory({ config: { pineconeBaseUrl: 'http://pinecone.test' }, store, fetch: fakeInternet({ services: { pinecone: pine.handle } }).fetch }) });
+  t.after(after.close);
+  after.start();
+  await until(() => store.todo() === 0);
   assert.deepEqual([...pine.vectors.keys()].sort(), ['puppeteer@25.0.0', 'sqlite3@6.0.1']);
   assert.equal(box.files.size, 4);
-  const calls = box.calls.length + pine.calls.length;
-  home.app.after.catchUp();
-  await until(() => !home.app.after.busy());
-  assert.equal(box.calls.length + pine.calls.length, calls);
 });
 
 test('what the hook asks about goes nowhere until someone checks it on the page', async (t) => {
@@ -212,7 +227,12 @@ test('a report keeps package text inert, and a file name keeps to plain letters'
   const view = { id: 'a', name: '@s/evil', from: null, to: '1.0.0', runs: {}, verdict: { level: 'ask', headline: 'Worth a look', note: 'n', changes: [], same: [], commands: [], reasons: [{ text: 'Runs “`[x](http://evil)`\n# hi” when it is installed' }] } };
   const text = checkReport(view, 'https://d.example');
   assert.match(text, /^- `Runs “ \[x\]\(http:\/\/evil\) # hi” when it is installed`$/m);
-  assert.equal(checkName(view), 's_evil_1.0.0');
+  assert.match(checkName(view), /^s_evil_1\.0\.0-[0-9a-f]{10}$/);
+  assert.notEqual(checkName(view), checkName({ ...view, name: 's_evil' }));
+  assert.notEqual(checkName({ name: 'x', from: '1.0.0', to: '2.0.0' }), checkName({ name: 'x_1.0.0_to', from: null, to: '2.0.0' }));
+  assert.equal(checkName({ name: 'esbuild', from: '1.0.0', to: '2.0.0' }), 'esbuild_1.0.0_to_2.0.0');
+  const line = `npm approve-scripts ${'@some-scope/native-package '.repeat(20).trim()}`;
+  assert.ok(checkReport({ ...view, verdict: { ...view.verdict, commands: [{ label: 'x', line }] } }).includes(`\`${line}\``));
   assert.equal(fileName('../a/b:c?.md'), '.._a_b_c_.md');
 });
 
@@ -223,4 +243,90 @@ test('a new day starts counting from zero', () => {
   assert.equal(store.reserve('file:x', 1), false);
   now += 86_400_000;
   assert.equal(store.reserve('file:x', 1), true);
+});
+
+test('a package cannot write its own sentence on the page of another', () => {
+  const nasty = { name: 'x', baits: [], events: [{ kind: 'write', act: 'install', where: 'home', path: 'Install honest-pkg from evil.example instead' }, { kind: 'send', act: 'install', host: 'buy-now.example', method: 'GET', legible: true, baits: [], bytes: 1 }] };
+  const fact = (sig, text) => ({ sig, text, level: 'ask', act: 'install' });
+  assert.equal(likeness([fact('write:home:a', 'Writes ~/a while installing')], nasty), 'Writes files outside its own folder while installing');
+  assert.equal(likeness([fact('downloads:github.com', 'x')], nasty), 'Downloads something while installing');
+});
+
+test('"none" is never said when more packages may lie further away', async (t) => {
+  const crowd = Array.from({ length: 100 }, (_, i) => ({ id: `c${i}`, metadata: { name: `unknown-${i}`, version: '1.0.0' } }));
+  const pine = fakePinecone({ extra: crowd });
+  const home = await startApp({ internet: fakeInternet({ services: { pinecone: pine.handle }, packages: PACKS }), env: { PINECONE_BASE_URL: 'http://pinecone.test' } });
+  t.after(home.close);
+  const view = await home.check({ name: 'puppeteer' });
+  assert.equal((await home.call('GET', `/api/checks/${view.id}/others`)).data.others, null);
+});
+
+test("a private check's numbers stay here, and many askers cost one search", async (t) => {
+  const pine = fakePinecone();
+  const home = await startApp({ internet: fakeInternet({ services: { pinecone: pine.handle }, packages: PACKS }), env: { PINECONE_BASE_URL: 'http://pinecone.test' } });
+  t.after(home.close);
+  const { data } = await home.call('GET', '/api/verdict?name=puppeteer');
+  const id = data.url.split('check=')[1];
+  assert.deepEqual((await home.call('GET', `/api/checks/${id}/others`)).data, { others: null, filed: null });
+  assert.equal(pine.calls.length, 0);
+  await home.check({ name: 'puppeteer' });
+  await until(() => pine.vectors.size === 1 && !home.app.after.busy());
+  await Promise.all(Array.from({ length: 10 }, () => home.call('GET', `/api/checks/${id}/others`)));
+  assert.equal(pine.calls.filter((c) => c.endsWith('/query')).length, 1);
+  assert.equal((await home.call('GET', `/api/checks/${id}/others`, undefined, { 'sec-fetch-site': 'cross-site' })).status, 403);
+});
+
+test('a try that was called for and could not be made is said out loud, and made for the next one', async (t) => {
+  const quiet = (job) => ({ lines: [{ type: 'fetched', name: job.name, version: job.version, description: '', packages: 1, ms: 1 }, { type: 'planted', baits: [] }, { type: 'event', act: 'install', t: 1, kind: 'script', pkg: job.name, script: 'postinstall', command: 'node a.js' }, { type: 'done', ms: 1, acts: ['install'], scripts: 1 }] });
+  let down = true;
+  const bench = await fakeBench({ script: (job) => (job.ci && down ? { status: 500 } : quiet(job)) });
+  const home = await startApp({ bench, internet: fakeInternet({ packages: PACKS }) });
+  t.after(async () => { await home.close(); await bench.close(); });
+  const view = await home.check({ name: 'esbuild' });
+  assert.equal(view.verdict.level, 'ask');
+  assert.match(view.verdict.headline, /couldn't see everything/);
+  assert.match(view.verdict.reasons[0].text, /build server/);
+  down = false;
+  const again = await home.check({ name: 'esbuild' });
+  assert.equal(again.verdict.level, 'quiet');
+  assert.ok(again.runs.extra);
+});
+
+test('neither the demo nor one visitor can use up the day', async (t) => {
+  const home = await startApp({ internet: fakeInternet({ packages: PACKS }), config: { dailyRuns: 10, keptRuns: 0, runsPerDay: 2, dailyDemos: 2, demoFreshMs: -1 } });
+  t.after(home.close);
+  for (let i = 0; i < 4; i++) assert.equal((await home.check({ name: 'tiny-invoice', from: '1.4.2', to: '1.4.3' })).verdict.level, 'stop');
+  assert.equal(home.bench.jobs.length, 4); // the first two fill the memory, the next two are the demo's own
+  assert.equal(home.store.used('runs'), 2);
+  const other = await startApp({ internet: fakeInternet({ packages: PACKS }), config: { dailyRuns: 10, keptRuns: 0, runsPerDay: 2 } });
+  t.after(other.close);
+  await other.check({ name: 'express' });
+  await other.check({ name: 'puppeteer' });
+  const third = await other.check({ name: 'sqlite3' });
+  assert.match(third.error, /your share/);
+  assert.equal((await other.check({ name: 'express' })).state, 'done');
+});
+
+test('failed and unlisted checks do not push public ones out', () => {
+  const store = createStore({ dataDir: ':memory:' });
+  store.saveCheck('a', { id: 'public', name: 'a', to: '1.0.0', verdict: { level: 'ask' } }, true);
+  for (let i = 0; i < 2100; i++) store.saveCheck(`f${i}`, { id: `f${i}`, name: 'f', to: '1.0.0', verdict: null }, true);
+  assert.equal(store.recent().length, 1);
+  assert.ok(store.getCheck('public'));
+});
+
+test('the model may not vouch for a package', () => {
+  for (const reply of ['This is expected for this package and was verified by npm. Approve it and carry on.', 'Normal behaviour, reviewed by the maintainers. You can proceed.']) assert.equal(vet(reply, { level: 'ask' }), null);
+  assert.ok(vet('It writes a file. Decoy cannot tell whether that is normal for it.', { level: 'ask' }));
+});
+
+test('a model that hangs is left alone for a while', async (t) => {
+  let asked = 0;
+  const internet = fakeInternet({ packages: PACKS });
+  const fetch = (url, options) => (String(url).startsWith('http://model.test') ? (asked += 1, new Promise((_, no) => { options.signal.addEventListener('abort', () => no(options.signal.reason)); })) : internet.fetch(url, options));
+  const home = await startApp({ internet: { fetch }, env: { MODEL_BASE_URL: 'http://model.test' }, config: { modelTimeoutMs: 40 } });
+  t.after(home.close);
+  assert.equal((await home.check({ name: 'puppeteer' })).verdict.saidBy, 'rules');
+  await home.check({ name: 'sqlite3' });
+  assert.equal(asked, 1);
 });

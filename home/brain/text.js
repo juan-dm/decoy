@@ -43,6 +43,8 @@ const AGAINST = {
   ask: /\b(go ahead|(fine|ok|okay|good) to (install|take|use|update)|looks (good|fine|normal|ok|okay)|nothing (new|alarming|odd|unusual)|no (problem|concern|issue)s?|(don't|do not) take)\b/i,
   quiet: /\b((don't|do not|never) (take|install|use|update|run)|dangerous|suspicious|alarming thing|worr(y|ying)|steal(s|ing)?|stole)\b/i,
 };
+// Words that sound like someone vouched for it. "Normal" is fine in "whether that is normal".
+const VOUCHES = /\b(approved?|proceed|carry on|verified|vetted|reviewed by|official(ly)?|authentic|as intended)\b|(?<!\b(not|n't|whether|if|nor)\b[^.!?]{0,40})\b(normal|expected|usual|standard)\b/i;
 const DENIES_ALARM = /\b(don't|do not|never)\s+(take|install|use)/gi;
 
 /**
@@ -61,6 +63,7 @@ export function vet(reply, { level, facts = [], name = '', max = MAX_WORDS } = {
   if ((own.match(ADDRESS) ?? []).some((a) => !known.has(a.toLowerCase()))) return null;
   // A file or host from the run may contain any word; only the model's own words are judged.
   own = own.replace(ADDRESS, ' ');
+  if ((level === 'ask' || level === 'stop') && VOUCHES.test(own)) return null;
   if (REASSURES.test(own) || ACCUSES.test(own) || !accusesFairly(text, facts)) return null;
   // "Don't take it" is the right thing to say at stop, and must not be read as "take it".
   if (AGAINST[level]?.test(level === 'stop' ? own.replace(DENIES_ALARM, 'avoid') : own)) return null;

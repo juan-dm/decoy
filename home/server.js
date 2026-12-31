@@ -17,7 +17,7 @@ import { createMemory } from './memory.js';
 import { createAfter } from './after.js';
 import { createLimiter } from './limits.js';
 import { HttpError, json, readJson, send, serveStatic } from './http.js';
-import { findConnectors } from './connectors.js';
+import { keepLooking } from './connectors.js';
 import { spriteEnv } from './sprite-env.js';
 import { stayAwake } from './awake.js';
 import { STAGED } from '../bench/run.js';
@@ -40,6 +40,12 @@ function crossOrigin(req) {
   } catch {
     return true;
   }
+}
+
+/** What a promise gives, or null when it takes longer than that. */
+function soon(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((done) => { timer = setTimeout(done, ms, null); })]).finally(() => clearTimeout(timer));
 }
 
 const sameKey = (given, key) => {
@@ -67,12 +73,18 @@ export function createApp({ config, store = createStore(config), bench = createB
   const projects = createProjects({ checks, runs, registry, fetch });
   const morning = createMorning({ config, store, checks, registry, fetch: githubFetch, onReport: after.morning });
   const limiter = createLimiter();
-  const stopAwake = config.bench === 'sprite' ? stayAwake({ busy: () => runs.busy() || morning.busy() || after.busy(), run, touch: () => bench.ping() }) : () => {};
+  const stopAwake = config.bench === 'sprite' ? stayAwake({ busy: () => runs.busy() || morning.busy() || after.busy(), run, touch: () => (runs.busy() || morning.busy()) && bench.ping() }) : () => {};
 
   const limit = (req, what, max) => {
     // If the proxy doesn't say who is asking, everyone looks like one visitor and shares a bigger allowance.
     const crowd = config.bench === 'sprite' && !req.headers['fly-client-ip'];
     if (!limiter.allow(`${what}:${clientIp(req)}`, crowd ? max * 10 : max, HOUR)) throw new HttpError(429, "That's a lot in one hour. Give it a little while.");
+  };
+
+  /** Asked before each new run, so one visitor can't use up everyone's day. */
+  const share = (req) => {
+    const crowd = config.bench === 'sprite' && !req.headers['fly-client-ip'], who = clientIp(req);
+    return () => limiter.allow(`runs:${who}`, crowd ? config.runsPerDay * 10 : config.runsPerDay, 24 * HOUR);
   };
 
   let pinged = { at: 0, state: 'down' };
@@ -93,7 +105,7 @@ export function createApp({ config, store = createStore(config), bench = createB
 
   async function verdict(req, res, query) {
     limit(req, 'check', config.checksPerHour);
-    const handle = await checks.create({ name: query.get('name') ?? '', to: query.get('to') || undefined, from: query.get('from') || undefined }, { listed: false }); // what someone installs is theirs to know
+    const handle = await checks.create({ name: query.get('name') ?? '', to: query.get('to') || undefined, from: query.get('from') || undefined }, { listed: false, allow: share(req) }); // what someone installs is theirs to know
     const url = pageUrl(req, handle.id);
     let timer;
     const view = await Promise.race([handle.done, new Promise((done) => { timer = setTimeout(done, config.verdictWaitMs); })]);
@@ -126,11 +138,12 @@ export function createApp({ config, store = createStore(config), bench = createB
       return json(res, 200, found);
     }
     if (get && (m = /^\/api\/checks\/([\w-]{1,40})\/others$/.exec(path))) {
+      if (crossOrigin(req)) throw new HttpError(403, 'That came from another site.');
       limit(req, 'others', config.othersPerHour);
       const check = checks.get(m[1]);
       if (!check) throw new HttpError(404, "Decoy doesn't have that one.");
       if (!check.verdict) throw new HttpError(409, 'Wait until the check has an answer.');
-      return json(res, 200, { others: await memory.others(check), filed: after.filed(check) });
+      return json(res, 200, { others: await memory.others(check), filed: store.isListed(check.id) ? after.filed(check) : null });
     }
     if (req.method !== 'POST') throw new HttpError(404, "There's nothing at that address.");
 
@@ -144,12 +157,12 @@ export function createApp({ config, store = createStore(config), bench = createB
     if (path === '/api/checks') {
       limit(req, 'check', config.checksPerHour);
       const { name, to, from } = await readJson(req);
-      const handle = await checks.create({ name, to, from });
+      const handle = await checks.create({ name, to, from }, { allow: share(req) });
       return json(res, 202, { id: handle.id });
     }
     if (path === '/api/projects') {
       limit(req, 'project', config.projectsPerHour);
-      return json(res, 202, { id: projects.create(await readJson(req, 3 * 1024 * 1024)) });
+      return json(res, 202, { id: projects.create(await readJson(req, 3 * 1024 * 1024), { allow: share(req) }) });
     }
     if ((m = /^\/api\/checks\/([\w-]{1,40})\/ask$/.exec(path))) {
       limit(req, 'ask', config.asksPerHour);
@@ -158,7 +171,7 @@ export function createApp({ config, store = createStore(config), bench = createB
       const check = checks.get(m[1]);
       if (!check) throw new HttpError(404, "Decoy doesn't have that one.");
       if (!check.verdict) throw new HttpError(409, 'Wait until the check has an answer.');
-      return json(res, 200, await brain.answer(check, text.slice(0, 500), await memory.others(check)));
+      return json(res, 200, await brain.answer(check, text.slice(0, 500), await soon(memory.others(check), 4000)));
     }
     throw new HttpError(404, "There's nothing at that address.");
   }
@@ -192,6 +205,7 @@ export function createApp({ config, store = createStore(config), bench = createB
     }),
     close: () => new Promise((done) => {
       stopAwake();
+      after.close();
       limiter.close();
       server.close(done);
       server.closeAllConnections();
@@ -201,9 +215,9 @@ export function createApp({ config, store = createStore(config), bench = createB
 
 if (import.meta.main) {
   const config = loadConfig();
-  if (config.bench === 'sprite') await findConnectors(config);
   const app = createApp({ config });
   const address = await app.listen();
-  app.after.catchUp();
+  app.after.start();
+  if (config.bench === 'sprite') keepLooking(config, { onLook: app.after.start });
   console.log(`Decoy is on http://${config.host}:${address.port}`);
 }

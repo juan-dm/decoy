@@ -5,15 +5,16 @@ import { likeness, telling, vectorOf, SIZE } from './traits.js';
 const INDEX = 'decoy-behaviour';
 const SPACE = 'v1'; // a new way of making the numbers gets a new space
 const SHOWN = 3;
+const NEAREST = 100;
+const REST_MS = 15_000; // how long a failed search is left alone
 
-export function createMemory({ config, store, fetch = globalThis.fetch }) {
+export function createMemory({ config, store, fetch = globalThis.fetch, now = Date.now }) {
   let ready = null;
-  const cache = new Map();
+  const cache = new Map(); // check id -> { answer: a promise, until }
 
-  async function call(method, path, body, ms = 20_000) {
+  async function call(path, body, ms = 20_000) {
     return fetch(`${config.pineconeBaseUrl}${path}`, {
-      method, redirect: 'error', signal: AbortSignal.timeout(ms),
-      headers: { 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(ms), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     });
   }
   async function done(res, what) {
@@ -23,54 +24,57 @@ export function createMemory({ config, store, fetch = globalThis.fetch }) {
 
   /** Makes the index the first time. "Already there" is fine. */
   const prepare = () => (ready ??= (async () => {
-    const res = await call('POST', '/indexes', { name: INDEX, dimension: SIZE, metric: 'cosine', spec: { serverless: { cloud: 'aws', region: 'us-east-1' } } });
+    const res = await call('/indexes', { name: INDEX, dimension: SIZE, metric: 'cosine', spec: { serverless: { cloud: 'aws', region: 'us-east-1' } } });
     if (!res.ok && res.status !== 409) throw new Error(`Pinecone returned ${res.status} to create`);
   })().catch((err) => { ready = null; throw err; }));
 
   async function nearest(run, facts) {
-    const { matches = [] } = await done(await call('POST', `/indexes/${INDEX}/query`, { namespace: SPACE, vector: vectorOf(run), topK: 20, includeMetadata: true }, 6000), 'query');
+    // Its own other versions are left out by Pinecone, or they would take up all the places.
+    const { matches = [] } = await done(await call(`/indexes/${INDEX}/query`, { namespace: SPACE, vector: vectorOf(run), topK: NEAREST, includeMetadata: true, filter: { name: { $ne: run.name } } }, 12_000), 'query'); // slow when nobody has asked for a while
     const found = [], names = new Set([run.name]);
     for (const { metadata } of matches) {
       if (found.length === SHOWN) break;
       if (typeof metadata?.name !== 'string' || names.has(metadata.name)) continue;
       // Our own list decides what may be shown, and the recording decides what is said about it.
       const check = store.publicCheck(metadata.name, metadata.version);
-      const fact = check?.runs?.to && !check.staged && likeness(facts, check.runs.to);
-      if (!fact) continue;
+      const text = check?.runs?.to && !check.staged && likeness(facts, check.runs.to);
+      if (!text) continue;
       names.add(check.name);
-      found.push({ id: check.id, name: check.name, version: check.to, text: fact.text });
+      found.push({ id: check.id, name: check.name, version: check.to, text });
     }
-    return found;
+    // More may lie beyond the last one, so "none" would be a guess.
+    return !found.length && matches.length >= NEAREST ? null : found;
   }
 
   return {
-    name: 'pinecone',
     enabled: () => !!config.pineconeBaseUrl,
 
     async remember(view) {
       const values = !view.staged && view.runs.to && vectorOf(view.runs.to);
       if (!values) return;
       await prepare();
-      await done(await call('POST', `/indexes/${INDEX}/vectors/upsert`, { namespace: SPACE, vectors: [{ id: `${view.name}@${view.to}`, values, metadata: { name: view.name, version: view.to } }] }), 'upsert');
+      await done(await call(`/indexes/${INDEX}/vectors/upsert`, { namespace: SPACE, vectors: [{ id: `${view.name}@${view.to}`, values, metadata: { name: view.name, version: view.to } }] }), 'upsert');
       cache.clear();
     },
 
     /** Packages that did the same kind of thing. Null when there is nothing to compare or nobody to ask. */
     async others(view) {
-      if (!config.pineconeBaseUrl || view.verdict.level === 'quiet') return null;
+      // What someone installs is theirs to know, even as numbers.
+      if (!config.pineconeBaseUrl || view.verdict.level === 'quiet' || !store.isListed(view.id)) return null;
       const facts = telling(view);
       if (!facts.length) return null;
-      if (cache.has(view.id)) return cache.get(view.id);
+      const known = cache.get(view.id);
+      if (known && known.until > now()) return known.answer;
       if (!store.reserve('search', config.dailySearches)) return null;
-      try {
-        const found = await nearest(view.runs.to, facts);
-        if (cache.size >= 500) cache.delete(cache.keys().next().value);
-        cache.set(view.id, found);
-        return found;
-      } catch (err) {
+      if (cache.size >= 500) cache.delete(cache.keys().next().value);
+      const entry = { until: Infinity };
+      entry.answer = nearest(view.runs.to, facts).catch((err) => {
         console.error(`[memory] ${err.message}`);
+        entry.until = now() + REST_MS;
         return null;
-      }
+      });
+      cache.set(view.id, entry);
+      return entry.answer;
     },
   };
 }

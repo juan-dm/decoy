@@ -11,12 +11,14 @@ const LEVEL = { stop: 'stop', ask: 'ask', info: 'quiet' };
  * @param to    the run of the version on offer
  * @param from  the run of the version already in use, if there is one
  * @param extra runs of `to` under other conditions, e.g. pretending to be a build server
+ * @param missed true when such a run was called for and couldn't be made, so nobody knows what it would have shown
  */
-export function judge({ to, from, extra = [] }) {
+export function judge({ to, from, extra = [], missed = false }) {
   const facts = factsOf(to);
   for (const run of extra) {
     for (const f of factsOf(run)) if (!facts.some((known) => known.sig === f.sig)) facts.push({ ...f, run: run.as, text: `${f.text}, but only when it thinks it is on ${run.as === 'ci' ? 'a build server' : 'a later date'}` });
   }
+  if (missed) facts.push({ sig: 'missed:ci', level: 'ask', text: "Decoy also wanted to try it as a build server, where some install scripts act differently, but couldn't this time", act: 'install', at: [] });
   const before = from ? factsOf(from) : [];
   const had = new Set(before.map((f) => f.sig)), has = new Set(facts.map((f) => f.sig));
   // Gaining an install script is news in itself, even a quiet one: the old version never got to run code at that moment.

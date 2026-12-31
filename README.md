@@ -42,7 +42,7 @@ Fixed rules decide the answer, so the same recording always gives the same resul
 - **Checkpoints:** `casey` is restored after every run, so one package can't leave anything for the next.
 - **Network policy:** after setup, `casey` can reach `registry.npmjs.org` and nothing more.
 - **Service grants:** `casey` has no public door. `decoy` may do two things to it, and they are listed above.
-- **Connectors:** `decoy` calls outside services only through Fly's gateway (`http://sprite.internal/v1/gateway/<provider>/<connection>`), so no key is in this code or on either Sprite. `casey` may use none of them. Each one is optional, and a check never waits for one or fails with it.
+- **Connectors:** `decoy` calls outside services only through Fly's gateway (`http://sprite.internal/v1/gateway/<provider>/<connection>`), so no key is in this code or on either Sprite. `casey` may use none of them. Each one is optional, and a check never fails because of one. Only the wording waits for the model, five seconds at most.
 
   | Connector | What Decoy does with it |
   |---|---|
@@ -51,7 +51,7 @@ Fixed rules decide the answer, so the same recording always gives the same resul
   | Pinecone | Remembers what each package did as numbers, to answer "does anything else do this?" ([`memory.js`](home/memory.js), [`traits.js`](home/traits.js)) |
   | Cloudflare Workers AI | Words the answer and takes questions ([`brain/`](home/brain)) |
 
-  What the hook or a project asks about is not put in Box or Pinecone. The words for those answers do come from the model.
+  What the hook or a project asks about never goes to Box or Pinecone. Reports that can't be delivered wait in the store and are tried again. The words for those answers do come from the model.
 - **Automations:** the morning run wakes the Sprite, does its work, and lets it sleep.
 - **Sleep and disk:** it remembers every version it has tried, and sleeps while nobody asks.
 - **Spend limits:** each Sprite has a small monthly cap, set before anything runs on it.

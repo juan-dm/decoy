@@ -54,30 +54,35 @@ ProjectView = { id, title, state, error?, packages, done, total, skipped,
 
 - `GET /decoy.mjs` → the hook, with this Decoy's own address filled in when `PUBLIC_URL` is set.
 
+When the rules or the model call for a try as a build server and it can't be made, the check says so, is `ask` at least, and isn't reused.
+
 A `-` change points into `runs.from`; everything else points into `runs.to`, or `runs.extra` when `run` is set.
 
 Colours on the page follow the rules: red only for what makes a `stop`, amber for an opened key, blue for the rest.
 
 ## Home internals
 - `bench.js` runs a job on the bench, streams events, rolls the Sprite back afterwards when `BENCH=sprite`.
-- `runs.js` one queue, one run at a time, remembers finished runs by `name@version` and `ci` in SQLite. A remembered run is reused, never repeated. Failed runs are not remembered. The staged package is the exception: it is run again once the last run is a minute old, so visitors see a real run. If the bench can't do it, the last run is shown and marked `cached`.
+- `runs.js` one queue, one run at a time, remembers finished runs by `name@version` and `ci` in SQLite. A remembered run is reused, never repeated. Failed runs are not remembered. The staged package is the exception: it is run again once the last run is three minutes old, so visitors see a real run. If the bench can't do it, the last run is shown and marked `cached`.
 - `checks.js` resolves versions, gets both runs, may ask for one extra run as a build server (`ci`), calls `judge()` from `rules.js`, then asks the brain for `said`.
 - `registry.js` npm metadata over HTTPS, cached for 10 minutes. Uses the `semver` that ships inside npm, found next to the running Node.
 - `projects.js` reads `package.json` and `package-lock.json`. Items: packages in the lock with `hasInstallScript` that `allowScripts` doesn't cover (`why:"script"`), then direct dependencies whose newest version in range is newer than the locked one (`why:"update"`). At most 12, the rest counted in `skipped`. Its commands are one `npm install a@x b@y` for what is fine to take and one `npm approve-scripts ...` for scripts that stayed quiet. Items at `ask` or `stop` are left out of both.
 - Strangers' repos are read from `raw.githubusercontent.com` with **no login**. The GitHub connector is used only for `OWNER_PROJECTS`, in the morning run. Mixing these up would let a visitor read the owner's private files.
 - `brain/` model through the connector: `choose` (extra try or not), `explain`, `answer`. Every call has a plain fallback written from the facts. A reply that says a package is safe, trusted or harmless is thrown away.
-- `after.js` files public checks in Box (`box.js`) and remembers them in Pinecone (`memory.js`) once the answer is out, one at a time, each at most once a day. Unlisted checks never go to either.
-- `traits.js` turns a run into 256 numbers by fixed rules. Pinecone only suggests names; what the page says about them comes from our own list and recordings.
+- `after.js` files public checks in Box (`box.js`) and remembers them in Pinecone (`memory.js`) once the answer is out, one at a time. What is left to do is a table in the store, so it survives restarts; a failure is tried again after 1, 2, 4... minutes. Unlisted checks never go to either, not even as a search.
+- `traits.js` turns a run into 256 numbers by fixed rules. Pinecone only suggests names; what the page says about them comes from our own list and recordings, in fixed words, because a package picks its own file and host names.
 - `morning.js` checks `OWNER_PROJECTS`, stores the result, and opens or updates one GitHub issue only if an item is `ask` or `stop` because of something new.
 
 ## Limits
 | What | Limit |
 |---|---|
-| New runs, everyone together | 400 a day (`DAILY_RUNS`; `ops/deploy.sh` sets 200) |
+| New runs, everyone together | 400 a day (`DAILY_RUNS`; `ops/deploy.sh` sets 200). A fifth, 40 at most, is kept for the morning and for second tries |
+| New runs per visitor | 60 a day (`RUNS_PER_VISITOR`) |
+| Runs of the staged example | 120 a day (`DAILY_DEMOS`), at most one new pair every 3 minutes; otherwise the last recording |
 | Checks per visitor | 30 an hour |
 | Projects per visitor | 6 an hour |
 | Waiting line | 40 runs, then a friendly 503 |
-| Model calls | 1,500 a day (`MODEL_DAILY_CALLS`), under half of what Workers AI gives away |
+| Model calls | 1,000 a day (`MODEL_DAILY_CALLS`). A short one costs about 3 of the 10,000 units Workers AI gives away each day |
+| Questions per visitor | 25 an hour |
 | Reports to Box | 100 a day (`DAILY_REPORTS`) |
 | Searches in Pinecone | 2,000 a day (`DAILY_SEARCHES`), 200 an hour per visitor |
 | Body size | 8 KB, projects 3 MB |
