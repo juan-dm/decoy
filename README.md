@@ -30,7 +30,7 @@ Every answer ends with the exact command to run.
 4. **Act.** Decoy runs the install scripts, imports the package and runs its command. The recorder runs as another user, so the package can't touch the evidence.
 5. **Roll back.** The whole computer returns to a clean checkpoint.
 
-Fixed rules decide the answer, so the same recording always gives the same result. If you connect a model, it can ask for one more try (posing as a build server), puts the answer in plain words and takes questions. It can't change the answer or cancel a try the rules ask for, and without one the same facts are written out in plain sentences. See [`home/rules.js`](home/rules.js) and [`home/facts.js`](home/facts.js).
+Fixed rules decide the answer, so the same recording always gives the same result. If you connect a model, it can ask for one more try (posing as a build server), puts a warning in plain words and takes questions. It can't change the answer or cancel a try the rules ask for, and without one the same facts are written out in plain sentences. See [`home/rules.js`](home/rules.js) and [`home/facts.js`](home/facts.js).
 
 ## How it uses Sprites
 
@@ -49,7 +49,7 @@ Fixed rules decide the answer, so the same recording always gives the same resul
   | GitHub (Custom API, one repository) | Reads the package files each morning, and opens an issue when an update needs a look |
   | Box | Files a report and the full recording of each public check, and a report every morning. A repeat becomes a new version of the same file ([`box.js`](home/box.js)) |
   | Pinecone | Remembers what each package did as numbers, to answer "does anything else do this?" ([`memory.js`](home/memory.js), [`traits.js`](home/traits.js)) |
-  | Cloudflare Workers AI | Words the answer and takes questions ([`brain/`](home/brain)) |
+  | Cloudflare Workers AI | Puts a warning into plain words and answers questions about a check ([`brain/`](home/brain)) |
 
   What the hook or a project asks about never goes to Box or Pinecone. Reports that can't be delivered wait in the store and are tried again. The words for those answers do come from the model.
 - **Automations:** the morning run wakes the Sprite, does its work, and lets it sleep.

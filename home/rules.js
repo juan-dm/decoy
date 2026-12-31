@@ -24,7 +24,8 @@ export function judge({ to, from, extra = [], missed = false }) {
   // Gaining an install script is news in itself, even a quiet one: the old version never got to run code at that moment.
   const scripted = new Set(before.filter((f) => f.sig.startsWith('script:')).map((f) => f.pkg ?? to.name));
   if (from) for (const f of facts) if (f.sig.startsWith('script:') && !scripted.has(f.pkg ?? to.name)) { f.level = 'ask'; f.text = `Now ${f.text[0].toLowerCase()}${f.text.slice(1)}. ${from.version} had no install script${f.pkg ? ` from ${f.pkg}` : ''}`; }
-  const added = facts.filter((f) => !had.has(f.sig)), gone = before.filter((f) => !has.has(f.sig) && !isBlind(f));
+  // A try Decoy couldn't make is about Decoy. It weighs on the answer, but it isn't something the package did.
+  const added = facts.filter((f) => !had.has(f.sig) && !f.sig.startsWith('missed:')), gone = before.filter((f) => !has.has(f.sig) && !isBlind(f));
   // An old habit is not news, unless it is one nobody should have. Not having seen everything is never a habit.
   const matters = from ? facts.filter((f) => f.level === 'stop' || isBlind(f) || !had.has(f.sig)) : facts;
   const bothBad = before.some((f) => f.level === 'stop');

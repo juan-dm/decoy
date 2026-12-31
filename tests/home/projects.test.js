@@ -5,6 +5,7 @@ import { buildCommands, planProject, parseFiles } from '../../home/projects.js';
 import { createRegistry } from '../../home/registry.js';
 import { createMorning, isNews, TITLE } from '../../home/morning.js';
 import { code } from '../../home/code.js';
+import { judge } from '../../home/rules.js';
 import { fakeInternet, startApp } from './fake.js';
 
 const registry = () => createRegistry({ fetch: fakeInternet().fetch });
@@ -181,4 +182,11 @@ test('a morning that could not look says so', async () => {
   const broken = createMorning({ config: { githubBaseUrl: 'http://github.test', ownerProjects: ['a/b'] }, fetch: async () => new Response('', { status: 500 }) });
   assert.deepEqual((await broken.run()).projects, [{ project: 'a/b', changed: 0, error: 'GitHub returned 500' }]);
   assert.equal((await createMorning({ config: { githubBaseUrl: '', ownerProjects: [] } }).run()).ok, true);
+});
+
+test('a try that could not be made is not news for the morning issue', () => {
+  const run = (version) => ({ name: 'x', version, baits: [], events: [{ kind: 'script', act: 'install', pkg: 'x', script: 'postinstall', command: 'node a.js' }] });
+  const verdict = judge({ to: run('2.0.0'), from: run('1.0.0'), missed: true });
+  assert.equal(verdict.level, 'ask');
+  assert.equal(isNews({ level: 'ask', why: 'update', from: '1.0.0' }, { verdict }), false);
 });

@@ -36,7 +36,7 @@ function where(uses = []) {
   const said = [
     uses.includes('box') && 'The report of each check listed here is filed in Box.',
     uses.includes('pinecone') && 'What each package did is kept in Pinecone as numbers, to find others that do the same.',
-    uses.includes('model') && 'An AI model on Cloudflare puts answers into words and reads the questions you type.',
+    uses.includes('model') && 'An AI model on Cloudflare puts warnings into words and reads the questions you type.',
   ].filter(Boolean);
   $('where').hidden = !said.length; $('where').textContent = said.join(' ');
 }
