@@ -123,6 +123,26 @@ test('a public check is filed in Box, once a day, and a later one becomes a new 
   assert.equal(box.folders.size, 2);
 });
 
+test('a service connected later gets the public checks it missed, once', async (t) => {
+  const store = createStore({ dataDir: ':memory:' });
+  const before = await startApp({ internet: fakeInternet({ packages: PACKS }), store });
+  t.after(before.close);
+  await before.check({ name: 'puppeteer' });
+  await before.check({ name: 'sqlite3' });
+  await before.call('GET', '/api/verdict?name=ngrok');
+  const box = fakeBox(), pine = fakePinecone();
+  const home = await startApp({ internet: fakeInternet({ services: { box: box.handle, pinecone: pine.handle }, packages: PACKS }), env: both, store });
+  t.after(home.close);
+  home.app.after.catchUp();
+  await until(() => !home.app.after.busy());
+  assert.deepEqual([...pine.vectors.keys()].sort(), ['puppeteer@25.0.0', 'sqlite3@6.0.1']);
+  assert.equal(box.files.size, 4);
+  const calls = box.calls.length + pine.calls.length;
+  home.app.after.catchUp();
+  await until(() => !home.app.after.busy());
+  assert.equal(box.calls.length + pine.calls.length, calls);
+});
+
 test('what the hook asks about goes nowhere until someone checks it on the page', async (t) => {
   const box = fakeBox(), pine = fakePinecone(), internet = fakeInternet({ services: { box: box.handle, pinecone: pine.handle }, packages: PACKS });
   const home = await startApp({ internet, env: both });

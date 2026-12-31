@@ -42,6 +42,7 @@ export function createBox({ config, store, fetch = globalThis.fetch }) {
   }
 
   return {
+    name: 'box',
     enabled: () => !!config.boxBaseUrl,
     /** @param files [{name, text, type}] put together in one of the two folders */
     async file(where, files) {

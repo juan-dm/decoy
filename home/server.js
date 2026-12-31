@@ -185,7 +185,7 @@ export function createApp({ config, store = createStore(config), bench = createB
   });
 
   return {
-    server, checks, projects, runs, morning, store,
+    server, after, checks, projects, runs, morning, store,
     listen: (port = config.port, host = config.host) => new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, () => resolve(server.address()));
@@ -204,5 +204,6 @@ if (import.meta.main) {
   if (config.bench === 'sprite') await findConnectors(config);
   const app = createApp({ config });
   const address = await app.listen();
+  app.after.catchUp();
   console.log(`Decoy is on http://${config.host}:${address.port}`);
 }

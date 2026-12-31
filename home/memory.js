@@ -10,9 +10,9 @@ export function createMemory({ config, store, fetch = globalThis.fetch }) {
   let ready = null;
   const cache = new Map();
 
-  async function call(method, path, body) {
+  async function call(method, path, body, ms = 20_000) {
     return fetch(`${config.pineconeBaseUrl}${path}`, {
-      method, redirect: 'error', signal: AbortSignal.timeout(6000),
+      method, redirect: 'error', signal: AbortSignal.timeout(ms),
       headers: { 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }),
     });
   }
@@ -28,7 +28,7 @@ export function createMemory({ config, store, fetch = globalThis.fetch }) {
   })().catch((err) => { ready = null; throw err; }));
 
   async function nearest(run, facts) {
-    const { matches = [] } = await done(await call('POST', `/indexes/${INDEX}/query`, { namespace: SPACE, vector: vectorOf(run), topK: 20, includeMetadata: true }), 'query');
+    const { matches = [] } = await done(await call('POST', `/indexes/${INDEX}/query`, { namespace: SPACE, vector: vectorOf(run), topK: 20, includeMetadata: true }, 6000), 'query');
     const found = [], names = new Set([run.name]);
     for (const { metadata } of matches) {
       if (found.length === SHOWN) break;
@@ -44,6 +44,7 @@ export function createMemory({ config, store, fetch = globalThis.fetch }) {
   }
 
   return {
+    name: 'pinecone',
     enabled: () => !!config.pineconeBaseUrl,
 
     async remember(view) {
