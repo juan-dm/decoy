@@ -52,5 +52,5 @@ export async function answer(check, question, ask) {
     + `${fenced('facts', facts.join('\n') || 'Nothing that needs a closer look was recorded.')}\n${fenced('question', question, 500)}`,
   );
   const said = vet(reply, { level: check.verdict.level, facts, name: check.name });
-  return said ? { reply: said, by: 'gemini' } : { reply: writtenAnswer(check, question), by: 'rules' };
+  return said ? { reply: said, by: 'model' } : { reply: writtenAnswer(check, question), by: 'rules' };
 }

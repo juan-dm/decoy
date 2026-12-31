@@ -30,7 +30,7 @@ Every answer ends with the exact command to run.
 4. **Act.** Decoy runs the install scripts, imports the package and runs its command. The recorder runs as another user, so the package can't touch the evidence.
 5. **Roll back.** The whole computer returns to a clean checkpoint.
 
-Fixed rules decide the answer, so the same recording always gives the same result. If you connect a model, it picks whether one more try is worth it (posing as a build server), puts the answer in plain words and takes questions. It can't change the answer, and without one the same facts are written out in plain sentences. See [`home/rules.js`](home/rules.js) and [`home/facts.js`](home/facts.js).
+Fixed rules decide the answer, so the same recording always gives the same result. If you connect a model, it can ask for one more try (posing as a build server), puts the answer in plain words and takes questions. It can't change the answer or cancel a try the rules ask for, and without one the same facts are written out in plain sentences. See [`home/rules.js`](home/rules.js) and [`home/facts.js`](home/facts.js).
 
 ## How it uses Sprites
 
@@ -42,7 +42,16 @@ Fixed rules decide the answer, so the same recording always gives the same resul
 - **Checkpoints:** `casey` is restored after every run, so one package can't leave anything for the next.
 - **Network policy:** after setup, `casey` can reach `registry.npmjs.org` and nothing more.
 - **Service grants:** `casey` has no public door. `decoy` may do two things to it, and they are listed above.
-- **Connectors:** GitHub is reached through Fly's gateway, with a token for one repository that can read files and write issues. The key is not in this code or on either Sprite, and the connector refuses every other address and every other Sprite. A model (Gemini) can be connected the same way.
+- **Connectors:** `decoy` calls outside services only through Fly's gateway (`http://sprite.internal/v1/gateway/<provider>/<connection>`), so no key is in this code or on either Sprite. `casey` may use none of them. Each one is optional, and a check never waits for one or fails with it.
+
+  | Connector | What Decoy does with it |
+  |---|---|
+  | GitHub (Custom API, one repository) | Reads the package files each morning, and opens an issue when an update needs a look |
+  | Box | Files a report and the full recording of each public check, and a report every morning. A repeat becomes a new version of the same file ([`box.js`](home/box.js)) |
+  | Pinecone | Remembers what each package did as numbers, to answer "does anything else do this?" ([`memory.js`](home/memory.js), [`traits.js`](home/traits.js)) |
+  | Cloudflare Workers AI | Words the answer and takes questions ([`brain/`](home/brain)) |
+
+  What the hook or a project asks about is not put in Box or Pinecone. The words for those answers do come from the model.
 - **Automations:** the morning run wakes the Sprite, does its work, and lets it sleep.
 - **Sleep and disk:** it remembers every version it has tried, and sleeps while nobody asks.
 - **Spend limits:** each Sprite has a small monthly cap, set before anything runs on it.
@@ -55,7 +64,7 @@ You need the `fly` command line tool, logged in, and Node 24.
 ops/deploy.sh YOUR-ORG
 ```
 
-It makes both Sprites, caps their spending, attacks `casey` with a set of hostile packages and stops if any of them gets out, then runs a real check. The page stays private until you open it. For the morning run, add a GitHub connector allowed for the label `decoy`, then run it again with `OWNER_PROJECTS=you/repo GITHUB_BASE_URL=<the connector's address>`.
+It makes both Sprites, caps their spending, attacks `casey` with a set of hostile packages and stops if any of them gets out, then runs a real check. The page stays private until you open it. Box and Pinecone are found by themselves once you connect them in the Fly dashboard for the label `decoy`. The model needs `CLOUDFLARE_ACCOUNT_ID` as well. For the morning run, add a GitHub connector allowed for the label `decoy`, then run it again with `OWNER_PROJECTS=you/repo GITHUB_BASE_URL=<the connector's address>`.
 
 To work on it without Fly, `ops/vm.sh` runs the bench in a local Linux virtual machine. Don't run the bench on your own computer directly: its job is to run code nobody has checked.
 
@@ -64,7 +73,7 @@ npm test            # rules, page server, hook
 ops/vm.sh test      # the escape attempts, inside the virtual machine
 ```
 
-There are no npm dependencies.
+There are no npm dependencies. Every key you see in `samples/` and `web/data/` is one of Decoy's fakes, marked `FAKE_`.
 
 ## What it can't tell you
 

@@ -23,10 +23,11 @@ Everything that came out of a package (names, descriptions, commands, output, pr
 ## Home HTTP API (port 8080)
 Serves `web/` at `/`. JSON elsewhere. Errors are `{error:"plain sentence"}`.
 
-- `GET /api/status` → `{bench:"ready"|"busy"|"down", brain:"gemini"|"rules", tried, versions, sample:{name,from,to}}` (`tried` = packages remembered, `versions` = runs remembered)
+- `GET /api/status` → `{bench:"ready"|"busy"|"down", brain:"model"|"rules", uses:["model"|"box"|"pinecone"], tried, versions, sample:{name,from,to}}` (`tried` = packages remembered, `versions` = runs remembered)
 - `POST /api/checks` `{name, to?, from?}` → 202 `{id}`. `to` defaults to latest. Versions may be a range or a tag; home resolves them.
 - `GET /api/checks/:id` → **CheckView**. Poll every 400 ms until `state` is `done` or `failed`, then stop.
-- `POST /api/checks/:id/ask` `{text}` → `{reply, by:"gemini"|"rules"}`
+- `POST /api/checks/:id/ask` `{text}` → `{reply, by:"model"|"rules"}`
+- `GET /api/checks/:id/others` → `{others:null|[{id,name,version,text}], filed:null|"date"}`. Asked once, after the answer. `others` is null when there is nothing to compare or Pinecone isn't connected, and `[]` when nothing was found
 - `POST /api/projects` `{repo:"owner/name"}` or `{package, lock?}` (file texts) or `{sample:true}` → 202 `{id}`
 - `GET /api/projects/:id` → **ProjectView**, same polling
 - `GET /api/recent` → `{checks:[{id,name,from,to,level,headline,reason,at}]}` newest first, 30 at most, one per name and versions. Only names typed on the start page: never the hook's, a project's or the morning's
@@ -41,7 +42,7 @@ CheckView = { id, name, staged, state:"waiting"|"running"|"done"|"failed", ahead
   runs: { from?:RunView, to?:RunView, extra?:RunView },   // appear as they start
   extraWhy?: "one sentence on why it tried again",
   verdict: null | { level:"stop"|"ask"|"quiet", headline, reasons:[Fact], changes:[{sign:"+"|"-"}&Fact], same:[Fact],
-                    commands:[{label, line}], note, said:null|"two or three sentences", saidBy:"gemini"|"rules" } }
+                    commands:[{label, line}], note, said:null|"two or three sentences", saidBy:"model"|"rules" } }
 Fact = { text, level:"info"|"ask"|"stop", act, at:[event index in runs.to, or runs.extra when run is set], run?, pkg? }
 RunView = { name, version, description, packages, as?:"ci", state:"fetching"|"running"|"done"|"failed", cached, ms,
   baits:[{id,label,path}], events:[Event] }
@@ -65,6 +66,8 @@ Colours on the page follow the rules: red only for what makes a `stop`, amber fo
 - `projects.js` reads `package.json` and `package-lock.json`. Items: packages in the lock with `hasInstallScript` that `allowScripts` doesn't cover (`why:"script"`), then direct dependencies whose newest version in range is newer than the locked one (`why:"update"`). At most 12, the rest counted in `skipped`. Its commands are one `npm install a@x b@y` for what is fine to take and one `npm approve-scripts ...` for scripts that stayed quiet. Items at `ask` or `stop` are left out of both.
 - Strangers' repos are read from `raw.githubusercontent.com` with **no login**. The GitHub connector is used only for `OWNER_PROJECTS`, in the morning run. Mixing these up would let a visitor read the owner's private files.
 - `brain/` model through the connector: `choose` (extra try or not), `explain`, `answer`. Every call has a plain fallback written from the facts. A reply that says a package is safe, trusted or harmless is thrown away.
+- `after.js` files public checks in Box (`box.js`) and remembers them in Pinecone (`memory.js`) once the answer is out, one at a time, each at most once a day. Unlisted checks never go to either.
+- `traits.js` turns a run into 256 numbers by fixed rules. Pinecone only suggests names; what the page says about them comes from our own list and recordings.
 - `morning.js` checks `OWNER_PROJECTS`, stores the result, and opens or updates one GitHub issue only if an item is `ask` or `stop` because of something new.
 
 ## Limits
@@ -75,5 +78,7 @@ Colours on the page follow the rules: red only for what makes a `stop`, amber fo
 | Projects per visitor | 6 an hour |
 | Waiting line | 40 runs, then a friendly 503 |
 | Model calls | 300 a day (`MODEL_DAILY_CALLS`) |
+| Reports to Box | 100 a day (`DAILY_REPORTS`) |
+| Searches in Pinecone | 2,000 a day (`DAILY_SEARCHES`), 200 an hour per visitor |
 | Body size | 8 KB, projects 3 MB |
 | Package names | `NAME` and `VERSION` from `bench/run.js`, 214 characters |

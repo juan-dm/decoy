@@ -1,6 +1,7 @@
 #!/bin/bash
 # Puts Decoy on two Sprites. Safe to run again. Usage: ops/deploy.sh ORG
 #   decoy  the agent: page, memory, rules, connectors
+#          (they are found by themselves at http://sprite.internal/v1/gateway/<provider>/<connection>)
 #   casey  the fake developer's computer, where packages are tried
 # Order matters: spend limits come before anything runs, the attacks must fail before casey is trusted,
 # and casey loses the internet before its clean checkpoint is made. Going public is a separate step (last line).
@@ -73,7 +74,7 @@ sprite decoy 1 1
 into decoy bash -s < ops/setup-decoy.sh
 push decoy --exclude=web/dev package.json home web hook bench
 PUBLIC_URL="$(fly sprites url -o "$ORG" decoy | grep -Eo 'https://[A-Za-z0-9.-]+' | head -1 || true)"
-printf 'BENCH_KEY=%s\n' "$KEY" | into decoy sudo sh -c 'umask 077; mkdir -p /etc/decoy; cat > /etc/decoy/env; chown -R sprite /etc/decoy'
+printf 'BENCH_KEY=%s\nCLOUDFLARE_ACCOUNT_ID=%s\n' "$KEY" "${CLOUDFLARE_ACCOUNT_ID:-}" | into decoy sudo sh -c 'umask 077; mkdir -p /etc/decoy; cat > /etc/decoy/env; chown -R sprite /etc/decoy'
 service decoy http <<JSON
 {"endpoint":{"port":8080,"protocol":"http"},"restart":"always",
  "process":{"argv":["$NODE","--no-warnings","--env-file=/etc/decoy/env","$APP/home/server.js"],

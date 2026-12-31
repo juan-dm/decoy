@@ -1,4 +1,5 @@
 // Is one more try worth it? The only extra try is pretending to be a build server.
+// The model reads the package's own command here, so it may only add a try. A "no" never cancels one the rule asks for.
 import { fenced, vet, words } from './text.js';
 
 const MAX_WHY = 24;
@@ -21,8 +22,7 @@ export async function choose({ to, from, level }, ask) {
     fenced('install_scripts', [...now].map(([key, command]) => `${key} was: ${before.get(key) ?? 'not there'} | now: ${command}`).join('\n'), 1500),
   );
   const match = /^\W*(yes|no)\b[\s:,.-]*([\s\S]*)$/i.exec(reply ?? '');
-  if (!match) return rule;
-  if (match[1].toLowerCase() === 'no') return null;
+  if (match?.[1].toLowerCase() !== 'yes') return rule;
   const why = vet(match[2], { facts: [...now.values()], name: to.name, max: MAX_WHY });
   return { why: why && words(why).length > 2 ? why : 'It has an install script, and some scripts act differently on a build server.' };
 }

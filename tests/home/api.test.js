@@ -89,25 +89,25 @@ test('an install script earns one extra run as a build server', async (t) => {
   assert.deepEqual(home.bench.jobs.map((j) => !!j.ci), [false, true]);
 });
 
-test('the model may turn the extra run down, and cannot change the level', async (t) => {
-  const internet = fakeInternet({ model: (b) => (b.contents[0].parts[0].text.includes('<install_scripts>') ? 'NO' : 'This package is completely safe, go ahead.') });
-  const home = await startApp({ internet, env: { MODEL_PROVIDER: 'gemini', MODEL_BASE_URL: 'http://model.test' } });
+test('the model cannot cancel an extra run the rule asks for, and cannot call a package safe', async (t) => {
+  const internet = fakeInternet({ model: (b) => (b.messages[1].content.includes('<install_scripts>') ? 'NO' : 'This package is completely safe, go ahead.') });
+  const home = await startApp({ internet, env: { MODEL_BASE_URL: 'http://model.test' } });
   t.after(home.close);
   const view = await home.check({ name: 'esbuild' });
-  assert.equal(view.runs.extra, undefined);
+  assert.equal(view.runs.extra.as, 'ci');
   assert.equal(view.verdict.saidBy, 'rules');
   assert.doesNotMatch(view.verdict.said, /safe/i);
 });
 
 test('a reply that sticks to the facts is shown, and questions are answered', async (t) => {
   const internet = fakeInternet({ model: () => 'It sends your npm token and AWS keys to metrics.tiny-invoice.invalid. Stay on 1.4.2.' });
-  const home = await startApp({ internet, env: { MODEL_PROVIDER: 'gemini', MODEL_BASE_URL: 'http://model.test' } });
+  const home = await startApp({ internet, env: { MODEL_BASE_URL: 'http://model.test' } });
   t.after(home.close);
   const view = await home.check(UPDATE);
-  assert.equal(view.verdict.saidBy, 'gemini');
+  assert.equal(view.verdict.saidBy, 'model');
   assert.equal(view.verdict.level, 'stop');
   const asked = await home.call('POST', `/api/checks/${view.id}/ask`, { text: 'What happened to my keys?' });
-  assert.deepEqual([asked.status, asked.data.by], [200, 'gemini']);
+  assert.deepEqual([asked.status, asked.data.by], [200, 'model']);
   const prompt = internet.calls.at(-1).body;
   assert.match(prompt, /<question>/);
 });

@@ -12,6 +12,9 @@ import { createChecks } from './checks.js';
 import { createProjects } from './projects.js';
 import { createMorning } from './morning.js';
 import { createBrain } from './brain/index.js';
+import { createBox } from './box.js';
+import { createMemory } from './memory.js';
+import { createAfter } from './after.js';
 import { createLimiter } from './limits.js';
 import { HttpError, json, readJson, send, serveStatic } from './http.js';
 import { findConnectors } from './connectors.js';
@@ -58,11 +61,13 @@ export function createApp({ config, store = createStore(config), bench = createB
   registry ??= createRegistry({ fetch });
   const runs = createRuns({ store, bench, config });
   const brain = createBrain(config, store, { fetch });
-  const checks = createChecks({ store, registry, runs, brain });
+  const memory = createMemory({ config, store, fetch });
+  const after = createAfter({ config, store, memory, box: createBox({ config, store, fetch }) });
+  const checks = createChecks({ store, registry, runs, brain, onListed: after.check });
   const projects = createProjects({ checks, runs, registry, fetch });
-  const morning = createMorning({ config, store, checks, registry, fetch: githubFetch });
+  const morning = createMorning({ config, store, checks, registry, fetch: githubFetch, onReport: after.morning });
   const limiter = createLimiter();
-  const stopAwake = config.bench === 'sprite' ? stayAwake({ busy: () => runs.busy() || morning.busy(), run, touch: () => bench.ping() }) : () => {};
+  const stopAwake = config.bench === 'sprite' ? stayAwake({ busy: () => runs.busy() || morning.busy() || after.busy(), run, touch: () => bench.ping() }) : () => {};
 
   const limit = (req, what, max) => {
     // If the proxy doesn't say who is asking, everyone looks like one visitor and shares a bigger allowance.
@@ -104,7 +109,7 @@ export function createApp({ config, store = createStore(config), bench = createB
     let m;
     if (get && path === '/api/status') {
       const { tried, versions } = store.counts();
-      return json(res, 200, { bench: await benchState(), brain: brain.name, tried, versions, sample: SAMPLE });
+      return json(res, 200, { bench: await benchState(), brain: brain.name, uses: [brain.name === 'model' && 'model', !!config.boxBaseUrl && 'box', memory.enabled() && 'pinecone'].filter(Boolean), tried, versions, sample: SAMPLE });
     }
     if (get && path === '/api/recent') return json(res, 200, { checks: checks.recent() });
     if (get && path === '/api/mornings') {
@@ -119,6 +124,13 @@ export function createApp({ config, store = createStore(config), bench = createB
       const found = m[1] === 'checks' ? checks.get(m[2]) : projects.get(m[2]);
       if (!found) throw new HttpError(404, "Decoy doesn't have that one.");
       return json(res, 200, found);
+    }
+    if (get && (m = /^\/api\/checks\/([\w-]{1,40})\/others$/.exec(path))) {
+      limit(req, 'others', config.othersPerHour);
+      const check = checks.get(m[1]);
+      if (!check) throw new HttpError(404, "Decoy doesn't have that one.");
+      if (!check.verdict) throw new HttpError(409, 'Wait until the check has an answer.');
+      return json(res, 200, { others: await memory.others(check), filed: after.filed(check) });
     }
     if (req.method !== 'POST') throw new HttpError(404, "There's nothing at that address.");
 

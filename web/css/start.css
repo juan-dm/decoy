@@ -74,6 +74,7 @@
 .gallery .blank { width: 116px; height: 116px; border-radius: 50%; background: #1b3350; }
 .gallery > p { grid-column: 1 / -1; max-width: 46em; }
 .recent-note { margin-top: 40px; max-width: 62em; font-size: var(--small); line-height: 1.5; color: #a9bfd3; }
+.recent-note + .recent-note { margin-top: 12px; }
 
 .daily-body { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px clamp(32px, 7vw, 120px); margin-top: 36px; }
 .daily-body p { margin-top: 10px; color: #2b435c; max-width: 38em; }

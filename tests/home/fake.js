@@ -55,7 +55,7 @@ export const PACKAGES = {
 };
 
 /** Stands in for the whole internet. Every address asked for is written down. */
-export function fakeInternet({ packages = PACKAGES, files = {}, model, github } = {}) {
+export function fakeInternet({ packages = PACKAGES, files = {}, model, github, services = {} } = {}) {
   const calls = [];
   const fetch = async (url, options = {}) => {
     const address = String(url);
@@ -71,8 +71,10 @@ export function fakeInternet({ packages = PACKAGES, files = {}, model, github } 
       return path in files ? new Response(files[path]) : new Response('', { status: 404 });
     }
     if (model && address.startsWith('http://model.test/')) {
-      return Response.json({ candidates: [{ content: { parts: [{ text: model(JSON.parse(options.body)) }] } }] });
+      return Response.json({ success: true, result: { choices: [{ message: { role: 'assistant', content: model(JSON.parse(options.body)) } }] } });
     }
+    const service = Object.keys(services).find((s) => address.startsWith(`http://${s}.test/`));
+    if (service) return services[service](address.slice(`http://${service}.test`.length), options);
     if (github && address.startsWith('http://github.test/')) return github(address.slice('http://github.test'.length), options);
     throw new Error(`unexpected address ${address}`);
   };

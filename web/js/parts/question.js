@@ -18,7 +18,7 @@ export function question(view) {
     try {
       const { reply, by } = await ask(view.id, text);
       answer.className = 'a'; put(answer, reply);
-      answer.after(el('p', { class: 'small by' }, by === 'gemini' ? 'Answered by Gemini from the recording.' : 'Answered from the recorded facts.'));
+      answer.after(el('p', { class: 'small by' }, by === 'model' ? 'Answered by an AI model from the recording.' : 'Answered from the recorded facts.'));
     } catch (error) { answer.className = 'a bad'; put(answer, error.message); input.value = text; }
     button.disabled = false;
   }

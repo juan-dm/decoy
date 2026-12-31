@@ -20,6 +20,8 @@ export function createStore({ dataDir, now = Date.now }) {
   const today = () => new Date(now()).toISOString().slice(0, 10);
   const trim = (table) => db.prepare(`DELETE FROM ${table} WHERE rowid NOT IN (SELECT rowid FROM ${table} ORDER BY at DESC, rowid DESC LIMIT ?)`).run(MAX_ROWS);
 
+  db.prepare('DELETE FROM counters WHERE day < ?').run(today());
+
   return {
     getRun(name, version, ci) {
       const row = db.prepare('SELECT data FROM runs WHERE name=? AND version=? AND ci=?').get(name, version, ci ? 1 : 0);
@@ -46,6 +48,11 @@ export function createStore({ dataDir, now = Date.now }) {
     getCheck(id) {
       const row = db.prepare('SELECT data FROM checks WHERE id=?').get(id);
       return row ? JSON.parse(row.data) : undefined;
+    },
+    /** The latest check of this version that anyone may see. */
+    publicCheck(name, version) {
+      return db.prepare('SELECT data FROM checks WHERE name=? AND listed=1 AND level IS NOT NULL ORDER BY at DESC LIMIT 20').all(name)
+        .map((r) => JSON.parse(r.data)).find((v) => v.to === version);
     },
     /** Newest first, one per name and versions. */
     recent(limit = 30) {

@@ -18,7 +18,6 @@ const address = (value) => (/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(url(value)
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 
 export function loadConfig(env = process.env) {
-  const provider = oneOf(env.MODEL_PROVIDER, ['rules', 'gemini']);
   return {
     port: int(env.PORT, 8080),
     host: env.HOST || '127.0.0.1',
@@ -37,10 +36,15 @@ export function loadConfig(env = process.env) {
     morningZone: zone(env.MORNING_TZ),
     publicUrl: address(env.PUBLIC_URL),
     githubBaseUrl: url(env.GITHUB_BASE_URL),
+    boxBaseUrl: url(env.BOX_BASE_URL),
+    pineconeBaseUrl: url(env.PINECONE_BASE_URL),
     dailyRuns: int(env.DAILY_RUNS, 400),
-    modelProvider: provider,
+    dailyReports: int(env.DAILY_REPORTS, 100),
+    dailySearches: int(env.DAILY_SEARCHES, 2000),
     modelBaseUrl: url(env.MODEL_BASE_URL),
-    modelName: env.MODEL_NAME || (provider === 'gemini' ? 'gemini-3.5-flash-lite' : ''),
+    modelName: env.MODEL_NAME || '@cf/google/gemma-4-26b-a4b-it',
+    // Which Cloudflare account the model runs in. An identifier, not a key.
+    modelAccount: /^[0-9a-f]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? '') ? env.CLOUDFLARE_ACCOUNT_ID : '',
     modelDailyCalls: int(env.MODEL_DAILY_CALLS, 300),
     // Not read from the environment; tests shorten them.
     modelTimeoutMs: 8000,
@@ -53,6 +57,7 @@ export function loadConfig(env = process.env) {
     checksPerHour: 30,
     projectsPerHour: 6,
     asksPerHour: 60,
+    othersPerHour: 200,
     verdictWaitMs: 50_000,
   };
 }

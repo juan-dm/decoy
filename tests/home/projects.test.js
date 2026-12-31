@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildCommands, planProject, parseFiles } from '../../home/projects.js';
 import { createRegistry } from '../../home/registry.js';
-import { createMorning, code, isNews, TITLE } from '../../home/morning.js';
+import { createMorning, isNews, TITLE } from '../../home/morning.js';
+import { code } from '../../home/code.js';
 import { fakeInternet, startApp } from './fake.js';
 
 const registry = () => createRegistry({ fetch: fakeInternet().fetch });

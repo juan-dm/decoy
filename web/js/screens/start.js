@@ -31,6 +31,16 @@ async function showMornings() {
   put($('mornings'), el('div', { class: 'morning' }, rows));
 }
 
+/** Says which outside services get what, and names only the ones that are connected. */
+function where(uses = []) {
+  const said = [
+    uses.includes('box') && 'The report of each check listed here is filed in Box.',
+    uses.includes('pinecone') && 'What each package did is kept in Pinecone as numbers, to find others that do the same.',
+    uses.includes('model') && 'An AI model on Cloudflare puts answers into words and reads the questions you type.',
+  ].filter(Boolean);
+  $('where').hidden = !said.length; $('where').textContent = said.join(' ');
+}
+
 export function startScreen() {
   document.title = TITLE;
   if (!wired) wire();
@@ -41,7 +51,7 @@ export function startScreen() {
     if (left) return;
     keep(reel($('hero'), runs)); keep(steps($('how-print'), $('steps'), runs)); keep(legend($('legend'), runs));
   }).catch(() => put($('hero'), el('p', { class: 'notice' }, "The recording didn't load. Reload the page to see it.")));
-  status().then((s) => { if (s.sample) sample = s.sample; if (!left && s.bench === 'down') tell("Decoy's test computer isn't answering, so new checks may not start. Earlier results still open."); }).catch((error) => { if (!left) tell(error.message); });
+  status().then((s) => { if (s.sample) sample = s.sample; where(s.uses); if (!left && s.bench === 'down') tell("Decoy's test computer isn't answering, so new checks may not start. Earlier results still open."); }).catch((error) => { if (!left) tell(error.message); });
   gallery($('recent-list')).then(keep);
   showMornings().catch(() => {});
   return () => { left = true; cleanups.forEach((stop) => stop()); };

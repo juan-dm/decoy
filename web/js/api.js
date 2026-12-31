@@ -17,6 +17,7 @@ export const mornings = () => call('/api/mornings');
 export const startCheck = (body) => post('/api/checks', body);
 export const startProject = (body) => post('/api/projects', body);
 export const ask = (id, text) => post(`/api/checks/${encodeURIComponent(id)}/ask`, { text });
+export const others = (id) => call(`/api/checks/${encodeURIComponent(id)}/others`);
 export const project = (id, options) => call(`/api/projects/${encodeURIComponent(id)}`, options);
 
 const finished = new Map(); // finished checks never change

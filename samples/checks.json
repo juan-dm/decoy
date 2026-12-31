@@ -218,7 +218,7 @@
        "base64"
       ],
       "legible": true,
-      "preview": "{\"npm\":\"//registry.npmjs.org/:_authToken=npm_KgGPjwameqCRHHpvRVM2AGUq5xwBTdbg5KCE\\n\",\"aws\":\"[default]\\naws_access_key_id = AKIAP85UGYT4QDRXADHP\\naws_secret_access_key = EiiiM5HiMLGXMUBrKa8QsVkALCQN6YYr2z2pRZ3p\\n\"}"
+      "preview": "{\"npm\":\"//registry.npmjs.org/:_authToken=npm_FAKE_wameqCRHHpvRVM2AGUq5xwBTdbg5KCE\\n\",\"aws\":\"[default]\\naws_access_key_id = AKIAFAKE_YT4QDRXADHP\\naws_secret_access_key = FAKE_5HiMLGXMUBrKa8QsVkALCQN6YYr2z2pRZ3p\\n\"}"
      },
      {
       "act": "install",

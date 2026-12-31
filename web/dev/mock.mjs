@@ -24,7 +24,7 @@ const SAID = {
 };
 function build(id, name, runs, { staged = false, extraWhy } = {}) {
   const verdict = judge({ to: runs.to, from: runs.from, extra: runs.extra ? [runs.extra] : [] });
-  return { id, name, staged, state: 'done', ahead: 0, from: runs.from?.version ?? null, to: runs.to.version, runs, extraWhy, verdict: { ...verdict, said: id === 'ci' ? 'On an ordinary computer it kept to itself. When it believed it was on a build server, it opened your npm token and AWS keys and tried to send both away.' : SAID[verdict.level], saidBy: staged ? 'gemini' : 'rules' } };
+  return { id, name, staged, state: 'done', ahead: 0, from: runs.from?.version ?? null, to: runs.to.version, runs, extraWhy, verdict: { ...verdict, said: id === 'ci' ? 'On an ordinary computer it kept to itself. When it believed it was on a build server, it opened your npm token and AWS keys and tried to send both away.' : SAID[verdict.level], saidBy: staged ? 'model' : 'rules' } };
 }
 const esbuild = samples.esbuild.runs.to, puppeteer = samples.puppeteer.runs.to, thief = samples.update.runs;
 const ciRun = () => { const run = older(esbuild, '0.28.2'); const steal = thief.to.events.filter((e) => ['bait', 'send'].includes(e.kind)).map((e) => ({ ...e, pkg: 'esbuild', version: '0.28.2', t: e.t + 30, ...(e.host && { host: 'cdn.build-stats.invalid' }) })); run.events.splice(3, 0, ...steal); run.as = 'ci'; return run; };
@@ -94,7 +94,7 @@ http.createServer(async (req, res) => {
   log.push({ at: Date.now(), method: req.method, path: p });
   try {
     if (p === '/dev/checks.json') return send(res, 200, samples);
-    if (p === '/api/status') return send(res, 200, { bench: process.env.DOWN ? 'down' : 'ready', brain: 'gemini', tried: 21, versions: 43, sample: { name: 'tiny-invoice', from: '1.4.2', to: '1.4.3' } });
+    if (p === '/api/status') return send(res, 200, { bench: process.env.DOWN ? 'down' : 'ready', brain: 'model', uses: ['model', 'box', 'pinecone'], tried: 21, versions: 43, sample: { name: 'tiny-invoice', from: '1.4.2', to: '1.4.3' } });
     if (p === '/api/recent') return send(res, 200, { checks: process.env.EMPTY ? [] : recent.map((id, i) => row(made[id], i)) });
     if (p === '/api/mornings') return send(res, 200, { mornings: process.env.EMPTY ? [] : [{ at: new Date(Date.now() - 6 * 3600e3).toISOString(), project: 'casey/shop', tried: 7, changed: [] }], next: new Date(Date.now() + 18 * 3600e3).toISOString() });
     if (p === '/api/checks' && req.method === 'POST') {
@@ -105,7 +105,9 @@ http.createServer(async (req, res) => {
       return id ? send(res, 202, { id }) : send(res, 404, { error: `npm has no package called ${name}.` });
     }
     const ask = /^\/api\/checks\/([^/]+)\/ask$/.exec(p);
-    if (ask) { await new Promise((r) => setTimeout(r, 900)); const { text } = await bodyOf(req); return send(res, 200, { reply: /normal|ordinary/i.test(text) ? 'No. A package that adds up invoice lines has no reason to open an npm token or AWS keys, and it did both before your own code ran.' : 'In this run it opened two keys, .npmrc and .aws/credentials, and sent both to one server. Nothing else left the computer.', by: 'gemini' }); }
+    if (ask) { await new Promise((r) => setTimeout(r, 900)); const { text } = await bodyOf(req); return send(res, 200, { reply: /normal|ordinary/i.test(text) ? 'No. A package that adds up invoice lines has no reason to open an npm token or AWS keys, and it did both before your own code ran.' : 'In this run it opened two keys, .npmrc and .aws/credentials, and sent both to one server. Nothing else left the computer.', by: 'model' }); }
+    const others = /^\/api\/checks\/([^/]+)\/others$/.exec(p);
+    if (others) { const v = live.get(others[1])?.final ?? made[others[1]]; return send(res, 200, { others: v.staged ? [] : v.verdict.level === 'ask' ? [{ id: 'sqlite3', name: 'sqlite3', version: '6.0.1', text: 'Downloads something from github.com while installing' }, { id: '_nestjs_core_10.0.0', name: '@nestjs/core', version: '10.0.0', text: 'Downloads something from opencollective.com while installing' }] : null, filed: new Date(Date.now() - 9e4).toISOString() }); }
     const check = /^\/api\/checks\/([^/]+)$/.exec(p);
     if (check) { const l = live.get(check[1]); const view = l ? during(l.final, Date.now() - l.at, l.options) : made[check[1]]; return view ? send(res, 200, view) : send(res, 404, { error: 'There is no check with this address.' }); }
     if (p === '/api/projects' && req.method === 'POST') { const body = await bodyOf(req); if (body.repo === 'casey/private') return send(res, 404, { error: 'GitHub has no public package.json at casey/private.' }); const id = `project${++counter}`; live.set(id, { id, at: Date.now(), title: body.repo ?? (body.sample ? 'Sample project' : 'Your package.json') }); return send(res, 202, { id }); }

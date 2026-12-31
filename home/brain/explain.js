@@ -51,5 +51,5 @@ export async function explain(input, ask) {
     + fenced('facts', verdict.reasons.map((r) => r.text).join('\n') || 'Nothing that needs a closer look was recorded.'),
   );
   const said = vet(reply, { level: verdict.level, facts, name });
-  return said ? { said, saidBy: 'gemini' } : { said: written(input), saidBy: 'rules' };
+  return said ? { said, saidBy: 'model' } : { said: written(input), saidBy: 'rules' };
 }

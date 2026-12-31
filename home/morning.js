@@ -1,18 +1,13 @@
 // The morning look at the owner's own projects. The only file that reads a repository through the GitHub connector,
 // and only for names in OWNER_PROJECTS. As a script it asks the running server to do it.
 import { request } from 'node:http';
+import { code } from './code.js';
 import { parseFiles, planProject, runItems, REPO } from './projects.js';
 
 export const TITLE = 'Decoy: updates to look at';
 const MARKER = '<!-- decoy-morning -->';
 const MAX_FILE = 3 * 1024 * 1024;
 const OURS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-
-/** Package text in a code span: GitHub makes no mention, link or issue reference inside one. */
-export const code = (text) => {
-  const plain = String(text ?? '').replace(/[`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').slice(0, 300).trim();
-  return plain ? `\`${plain}\`` : '`?`';
-};
 
 /** Something this update does that the old version didn't, or a script nobody approved that must not run. */
 export function isNews(item, check) {
@@ -34,7 +29,7 @@ export function issueBody(changed, publicUrl) {
   return lines.join('\n');
 }
 
-export function createMorning({ config, store, checks, registry, fetch = globalThis.fetch, now = Date.now }) {
+export function createMorning({ config, store, checks, registry, fetch = globalThis.fetch, now = Date.now, onReport = () => {} }) {
   let running = null;
 
   async function github(method, path, { body, raw = false } = {}) {
@@ -88,10 +83,12 @@ export function createMorning({ config, store, checks, registry, fetch = globalT
     await runItems(items, checks, { listed: false });
     const changed = items.map((item) => ({ item, check: item.checkId && checks.get(item.checkId) }))
       .filter(({ item, check }) => check?.verdict && isNews(item, check));
-    store.saveMorning({
+    const morning = {
       at: new Date(now()).toISOString(), project: repo, ...(hidden && { hidden }), tried: items.filter((i) => i.state === 'done').length,
       changed: changed.map(({ item, check }) => ({ name: item.name, from: item.from, to: item.to, level: item.level, headline: check.verdict.headline, checkId: check.id })),
-    });
+    };
+    store.saveMorning(morning);
+    onReport(morning);
     if (changed.length) await report(repo, changed);
     // A check that failed found nothing, which is not the same as nothing new.
     const failed = items.filter((i) => i.state === 'failed').length;

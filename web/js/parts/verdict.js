@@ -2,6 +2,7 @@
 import { el } from '../dom.js';
 import { factList } from './facts.js';
 import { command } from './command.js';
+import { others } from './others.js';
 
 export const headline = (v) => el('h2', { class: `headline ${v.level} arrive` }, v.headline);
 
@@ -20,10 +21,13 @@ export function verdict(view, look) {
     el('div', {}, reasons,
         compared && added.length ? [el('h3', {}, 'Also new'), facts(added)] : null,
         compared && gone.length ? [el('h3', {}, 'No longer does'), facts(gone)] : null,
-        compared && v.same.length ? [el('h3', {}, 'The same as before'), facts(v.same)] : null),
+        compared && v.same.length ? [el('h3', {}, 'The same as before'), facts(v.same)] : null,
+        compared ? others(view) : null),
     el('div', { class: 'verdict-side' },
-        v.said ? el('div', {}, el('p', { class: 'said' }, v.said), el('p', { class: 'small by' }, v.saidBy === 'gemini' ? 'Put into words by Gemini. The verdict comes from fixed rules.' : 'Written from the recorded facts.')) : null,
+        v.said ? el('div', {}, el('p', { class: 'said' }, v.said), el('p', { class: 'small by' }, v.saidBy === 'model' ? 'Put into words by an AI model. The verdict comes from fixed rules.' : 'Written from the recorded facts.')) : null,
         el('div', {}, view.staged ? el('p', {}, `This is where the line to copy goes${compared && v.level === 'stop' ? `, to stay on ${view.from}` : ''}. There isn't one here, because the example was made for Decoy and isn't on npm.`) : v.commands.length ? v.commands.map(command) : noCommand(v)),
-        el('p', { class: 'small' }, v.note)));
+        el('p', { class: 'small' }, v.note)),
+    // It arrives a moment later, so with one column it goes last, where it pushes nothing away.
+    compared ? null : others(view));
 }
 const noCommand = (v) => (v.level === 'stop' ? el('p', {}, 'Leave it out. Look for another package that does the same job, or ask its maintainers about what you see here.') : null);

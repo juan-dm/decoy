@@ -11,7 +11,7 @@ export const installScripts = (run) => [...new Set((run?.events ?? []).filter((e
 // Names inside a run come out of packages, and these lines get pasted into a terminal.
 const pasteable = (line) => /^npm (install|approve-scripts)( (--save-exact|(@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(@[0-9A-Za-z][0-9A-Za-z.+-]*)?))+$/.test(line);
 
-export function createChecks({ store, registry, runs, brain }) {
+export function createChecks({ store, registry, runs, brain, onListed = () => {} }) {
   const live = new Map();
   const byKey = new Map(); // finished or not, so the same question gets the same answer
 
@@ -37,6 +37,7 @@ export function createChecks({ store, registry, runs, brain }) {
     live.delete(check.id);
     if (state === 'failed') byKey.delete(check.key);
     check.finish(view(check));
+    if (state === 'done' && check.listed) onListed(view(check));
   }
 
   async function work(check) {
@@ -100,7 +101,10 @@ export function createChecks({ store, registry, runs, brain }) {
     if (!check) {
       const saved = byKey.has(key) && runs.known(name, toVersion) && store.getCheck(byKey.get(key));
       if (saved) {
-        if (listed) store.saveCheck(key, saved, true);
+        if (listed) {
+          store.saveCheck(key, saved, true);
+          onListed(saved);
+        }
         return { id: saved.id, start: () => {}, done: Promise.resolve(saved) };
       }
       check = { id: randomBytes(9).toString('base64url'), key, name, from: fromVersion, to: toVersion, listed, jobs: {} };
