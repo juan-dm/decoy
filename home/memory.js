@@ -7,8 +7,9 @@ const SPACE = 'v1'; // a new way of making the numbers gets a new space
 const SHOWN = 3;
 const NEAREST = 100;
 const REST_MS = 15_000; // how long a failed search is left alone
+const SECOND_TRY_MS = 2_500; // a search answers well within this, unless its connection has gone dead
 
-export function createMemory({ config, store, fetch = globalThis.fetch, now = Date.now }) {
+export function createMemory({ config, store, fetch = globalThis.fetch, now = Date.now, secondTryMs = SECOND_TRY_MS }) {
   let ready = null;
   const cache = new Map(); // check id -> { answer: a promise, until }
 
@@ -28,9 +29,21 @@ export function createMemory({ config, store, fetch = globalThis.fetch, now = Da
     if (!res.ok && res.status !== 409) throw new Error(`Pinecone returned ${res.status} to create`);
   })().catch((err) => { ready = null; throw err; }));
 
+  /** Asks again if the first request is silent for too long, and takes whichever answers. */
+  async function search(body) {
+    const ask = async () => done(await call(`/indexes/${INDEX}/query`, body, 12_000), 'query');
+    const first = ask();
+    let timer;
+    const silent = new Promise((resolve) => { timer = setTimeout(resolve, secondTryMs, true); });
+    try {
+      if (await Promise.race([first, silent]) !== true) return await first;
+      return await Promise.any([first, ask()]).catch((err) => { throw err.errors[0]; });
+    } finally { clearTimeout(timer); }
+  }
+
   async function nearest(run, facts) {
     // Its own other versions are left out by Pinecone, or they would take up all the places.
-    const { matches = [] } = await done(await call(`/indexes/${INDEX}/query`, { namespace: SPACE, vector: vectorOf(run), topK: NEAREST, includeMetadata: true, filter: { name: { $ne: run.name } } }, 12_000), 'query'); // slow when nobody has asked for a while
+    const { matches = [] } = await search({ namespace: SPACE, vector: vectorOf(run), topK: NEAREST, includeMetadata: true, filter: { name: { $ne: run.name } } });
     const found = [], names = new Set([run.name]);
     for (const { metadata } of matches) {
       if (found.length === SHOWN) break;

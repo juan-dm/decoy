@@ -8,6 +8,7 @@ import { complete } from '../../home/brain/cloudflare.js';
 import { choose } from '../../home/brain/choose.js';
 import { checkName, checkReport, fileName } from '../../home/report.js';
 import { SIZE, vectorOf, likeness } from '../../home/traits.js';
+import { factsOf } from '../../home/facts.js';
 import { createStore } from '../../home/store.js';
 import { createAfter } from '../../home/after.js';
 import { createBox } from '../../home/box.js';
@@ -196,6 +197,24 @@ test('a theft is never set beside an ordinary habit, and the staged one is not r
   assert.deepEqual((await home.call('GET', `/api/checks/${theft.id}/others`)).data.others, []);
   assert.deepEqual([...pine.vectors.values()].map((v) => v.metadata.name), ['puppeteer']);
   assert.equal(likeness([{ sig: 'steals:a.example:npm', level: 'stop', act: 'install' }], run('puppeteer')), null);
+});
+
+test('a search that gets no answer is asked a second time, and one that fails is not', async () => {
+  const to = run('puppeteer'), other = run('sqlite3');
+  const view = { id: 'a', name: 'puppeteer', to: to.version, runs: { to }, verdict: { level: 'ask', reasons: factsOf(to) } };
+  const ways = {
+    silent: (n) => (n === 1 ? new Promise(() => {}) : json(200, { matches: [{ metadata: { name: 'sqlite3', version: other.version } }] })),
+    failing: () => json(500, {}),
+  };
+  const asked = {};
+  for (const [way, answer] of Object.entries(ways)) {
+    asked[way] = 0;
+    const store = { isListed: () => true, reserve: () => true, publicCheck: () => ({ id: 'b', name: 'sqlite3', to: other.version, runs: { to: other } }) };
+    const memory = createMemory({ config: { pineconeBaseUrl: 'http://pinecone.test' }, store, secondTryMs: 20, fetch: async () => answer(++asked[way]) });
+    const found = await memory.others(view);
+    assert.equal(Array.isArray(found), way === 'silent', way);
+  }
+  assert.deepEqual(asked, { silent: 2, failing: 1 });
 });
 
 test('services that are down change nothing about a check', async (t) => {
