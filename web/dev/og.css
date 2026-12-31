@@ -1,0 +1,5 @@
+body{margin:0;width:1200px;height:630px;overflow:hidden;background:#f1f5f9;color:#0c1e33;font-family:"Mona Sans";position:relative}
+h1{position:absolute;left:64px;top:52px;margin:0;font-size:76px;font-weight:640;font-stretch:110%;letter-spacing:-.045em;line-height:.98}
+p{position:absolute;left:66px;top:214px;margin:0;font-size:27px;line-height:1.35;color:#2b435c}
+#pair canvas{position:absolute}
+small{position:absolute;right:44px;top:58px;width:250px;text-align:right;font-size:18px;line-height:1.35;color:#48607a}

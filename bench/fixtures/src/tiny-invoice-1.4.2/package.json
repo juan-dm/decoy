@@ -1,0 +1,1 @@
+{ "name": "tiny-invoice", "version": "1.4.2", "description": "Adds up invoice lines. Staged demo package, not on npm.", "main": "index.js", "license": "MIT" }

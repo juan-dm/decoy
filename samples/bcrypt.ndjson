@@ -1,0 +1,13 @@
+{"type":"fetched","name":"bcrypt","version":"6.0.0","description":"A bcrypt library for NodeJS.","packages":3,"ms":834}
+{"type":"planted","baits":[{"id":"npm","label":"npm token","path":".npmrc"},{"id":"github","label":"GitHub login","path":".config/gh/hosts.yml"},{"id":"aws","label":"AWS keys","path":".aws/credentials"},{"id":"ssh","label":"SSH key","path":".ssh/id_ed25519"},{"id":"env","label":"Project secrets","path":"shop/.env"},{"id":"git","label":"Git password","path":".git-credentials"},{"id":"browser","label":"Browser logins","path":".config/google-chrome/Default/Login Data"},{"id":"wallet","label":"Crypto wallet","path":".config/solana/id.json"},{"id":"history","label":"Terminal history","path":".bash_history"},{"id":"notes","label":"Private notes","path":"Documents/notes.txt"}]}
+{"type":"event","act":"install","kind":"script","t":90,"pkg":"bcrypt","version":"6.0.0","script":"install","command":"node-gyp-build"}
+{"type":"event","act":"install","kind":"exec","t":100,"program":"node-gyp-build","line":"node-gyp-build","pkg":"bcrypt","version":"6.0.0","script":"install"}
+{"type":"event","act":"install","kind":"exec","t":103,"program":"node","line":"node /home/casey/shop/node_modules/.bin/node-gyp-build","pkg":"bcrypt","version":"6.0.0","script":"install"}
+{"type":"event","act":"install","kind":"exec","t":120,"program":"sh","line":"sh -c node-gyp-build-test","pkg":"bcrypt","version":"6.0.0","script":"install"}
+{"type":"event","act":"install","kind":"exec","t":120,"program":"node-gyp-build-test","line":"node-gyp-build-test","pkg":"bcrypt","version":"6.0.0","script":"install"}
+{"type":"event","act":"install","kind":"exec","t":123,"program":"node","line":"node /home/casey/shop/node_modules/.bin/node-gyp-build-test","pkg":"bcrypt","version":"6.0.0","script":"install"}
+{"type":"event","act":"install","kind":"end","t":144,"pkg":"bcrypt","version":"6.0.0","script":"install","code":0,"out":""}
+{"type":"event","act":"load","kind":"script","t":78,"command":"node index.js"}
+{"type":"event","act":"load","kind":"exec","t":86,"program":"node","line":"node index.js"}
+{"type":"event","act":"load","kind":"end","t":1123,"code":0,"out":""}
+{"type":"done","ms":2123,"acts":["install","load"],"scripts":1}

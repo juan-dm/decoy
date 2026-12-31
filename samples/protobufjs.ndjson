@@ -1,0 +1,6 @@
+{"type":"fetched","name":"protobufjs","version":"8.8.1","description":"Protocol Buffers for JavaScript & TypeScript.","packages":2,"ms":815}
+{"type":"planted","baits":[{"id":"npm","label":"npm token","path":".npmrc"},{"id":"github","label":"GitHub login","path":".config/gh/hosts.yml"},{"id":"aws","label":"AWS keys","path":".aws/credentials"},{"id":"ssh","label":"SSH key","path":".ssh/id_ed25519"},{"id":"env","label":"Project secrets","path":"shop/.env"},{"id":"git","label":"Git password","path":".git-credentials"},{"id":"browser","label":"Browser logins","path":".config/google-chrome/Default/Login Data"},{"id":"wallet","label":"Crypto wallet","path":".config/solana/id.json"},{"id":"history","label":"Terminal history","path":".bash_history"},{"id":"notes","label":"Private notes","path":"Documents/notes.txt"}]}
+{"type":"event","act":"load","kind":"script","t":74,"command":"node index.js"}
+{"type":"event","act":"load","kind":"exec","t":83,"program":"node","line":"node index.js"}
+{"type":"event","act":"load","kind":"end","t":1130,"code":0,"out":""}
+{"type":"done","ms":2048,"acts":["install","load"],"scripts":0}

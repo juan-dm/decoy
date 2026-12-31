@@ -1,0 +1,83 @@
+// Everything Decoy remembers, in one SQLite file: runs (the point of it), checks, mornings and daily counters.
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const MAX_ROWS = 2000;
+
+/** Pass dataDir ':memory:' for a throwaway store. */
+export function createStore({ dataDir, now = Date.now }) {
+  if (dataDir !== ':memory:') mkdirSync(dataDir, { recursive: true });
+  const db = new DatabaseSync(dataDir === ':memory:' ? dataDir : join(dataDir, 'decoy.db'));
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS runs(name TEXT, version TEXT, ci INTEGER, data TEXT, at INTEGER, PRIMARY KEY(name, version, ci));
+    CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY, key TEXT, name TEXT, level TEXT, data TEXT, at INTEGER, listed INTEGER);
+    CREATE INDEX IF NOT EXISTS checks_at ON checks(at);
+    CREATE TABLE IF NOT EXISTS mornings(n INTEGER PRIMARY KEY, data TEXT, at INTEGER);
+    CREATE TABLE IF NOT EXISTS counters(day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(day, kind));
+    CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+  `);
+  const today = () => new Date(now()).toISOString().slice(0, 10);
+  const trim = (table) => db.prepare(`DELETE FROM ${table} WHERE rowid NOT IN (SELECT rowid FROM ${table} ORDER BY at DESC, rowid DESC LIMIT ?)`).run(MAX_ROWS);
+
+  return {
+    getRun(name, version, ci) {
+      const row = db.prepare('SELECT data FROM runs WHERE name=? AND version=? AND ci=?').get(name, version, ci ? 1 : 0);
+      return row ? JSON.parse(row.data) : undefined;
+    },
+    /** When a run was saved, or 0. */
+    runAt(name, version, ci) {
+      return db.prepare('SELECT at FROM runs WHERE name=? AND version=? AND ci=?').get(name, version, ci ? 1 : 0)?.at ?? 0;
+    },
+    saveRun(name, version, ci, run) {
+      db.prepare('INSERT OR REPLACE INTO runs(name,version,ci,data,at) VALUES(?,?,?,?,?)').run(name, version, ci ? 1 : 0, JSON.stringify(run), now());
+      trim('runs');
+    },
+    counts() {
+      return db.prepare('SELECT COUNT(DISTINCT name) AS tried, COUNT(DISTINCT name || \'@\' || version) AS versions FROM runs').get();
+    },
+
+    /** `listed` is false for the owner's morning checks of nothing new, so they stay out of /api/recent. */
+    saveCheck(key, view, listed = true) {
+      db.prepare('INSERT OR REPLACE INTO checks(id,key,name,level,data,at,listed) VALUES(?,?,?,?,?,?,?)')
+        .run(view.id, key, view.name, view.verdict?.level ?? null, JSON.stringify(view), now(), listed ? 1 : 0);
+      trim('checks');
+    },
+    getCheck(id) {
+      const row = db.prepare('SELECT data FROM checks WHERE id=?').get(id);
+      return row ? JSON.parse(row.data) : undefined;
+    },
+    /** Newest first, one per name and versions. */
+    recent(limit = 30) {
+      return db.prepare('SELECT data, MAX(at) AS at FROM checks WHERE listed=1 AND level IS NOT NULL GROUP BY key ORDER BY at DESC LIMIT ?')
+        .all(limit).map((r) => ({ view: JSON.parse(r.data), at: r.at }));
+    },
+
+    saveMorning(morning) {
+      db.prepare('INSERT INTO mornings(data,at) VALUES(?,?)').run(JSON.stringify(morning), now());
+      db.prepare('DELETE FROM mornings WHERE n NOT IN (SELECT n FROM mornings ORDER BY n DESC LIMIT 100)').run();
+    },
+    /** The ones anyone may see. */
+    mornings(limit = 14) {
+      return db.prepare('SELECT data FROM mornings ORDER BY n DESC').all().map((r) => JSON.parse(r.data)).filter((m) => !m.hidden).slice(0, limit);
+    },
+
+    /** Counts one against today's cap; false when the cap is used up. */
+    reserve(kind, cap) {
+      if (cap <= 0) return false;
+      return db.prepare(`INSERT INTO counters(day,kind,n) VALUES(?,?,1)
+        ON CONFLICT(day,kind) DO UPDATE SET n=n+1 WHERE n < ?`).run(today(), kind, cap).changes > 0;
+    },
+    used(kind) {
+      return db.prepare('SELECT n FROM counters WHERE day=? AND kind=?').get(today(), kind)?.n ?? 0;
+    },
+    get(key) {
+      const row = db.prepare('SELECT value FROM kv WHERE key=?').get(key);
+      return row ? JSON.parse(row.value) : undefined;
+    },
+    set(key, value) {
+      db.prepare('INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
+    },
+    close() { db.close(); },
+  };
+}

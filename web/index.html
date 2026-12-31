@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Decoy: let someone else install it first</title>
+  <meta name="description" content="Decoy installs each npm package update on its own computer before it reaches yours, and tells you what the new version does that the old one didn't.">
+  <meta name="theme-color" content="#e4edf5">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Let someone else install it first">
+  <meta property="og:description" content="Decoy tries each npm update on its own computer, full of fake keys, and shows you what the new version does that the old one didn't.">
+  <meta property="og:image" content="/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Two round prints side by side. The first is calm. In the second, orange spikes run from the package to the keys and the wall.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/parts.css">
+  <link rel="stylesheet" href="/css/start.css">
+  <link rel="stylesheet" href="/css/check.css">
+  <link rel="stylesheet" href="/css/project.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top wrap">
+    <a class="brand" href="#/"><img src="/logo.svg" alt="" width="24" height="28">Decoy</a>
+    <nav aria-label="Main">
+      <a href="#/how">How it works</a>
+      <a href="#/recent">Recent checks</a>
+      <a href="#/daily">Every day</a>
+      <a href="#/project">Check a project</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div id="screen" hidden></div>
+    <div id="start">
+      <section class="hero band">
+        <div class="hero-words">
+          <h1>Let someone else install it first.</h1>
+          <p class="lead">Decoy installs each package update on its own computer, then tells you what the new version does that the old one didn't.</p>
+          <div class="hero-go">
+            <button class="button big" id="watch" type="button">Watch one get caught</button>
+            <p class="small">A staged example, run live.</p>
+          </div>
+          <form id="lookup" class="lookup" novalidate>
+            <label for="what">Or check something of yours</label>
+            <div class="field">
+              <input id="what" name="what" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="puppeteer or owner/repo" aria-describedby="what-is">
+              <button class="button" type="submit">Check it</button>
+            </div>
+            <p id="what-is" class="small hint" aria-live="polite">An npm package, or a public GitHub repo with a package.json.</p>
+          </form>
+          <p id="notice" class="notice" role="status" hidden></p>
+        </div>
+        <div class="hero-print" id="hero"></div>
+      </section>
+
+      <section class="how band" id="how" aria-labelledby="how-title">
+        <h2 id="how-title">A stand-in developer with everything to lose</h2>
+        <div class="how-body">
+          <div class="how-print" id="how-print"></div>
+          <ol class="steps" id="steps">
+            <li><h3>The package comes in</h3><p>npm downloads and unpacks it. None of its code runs yet.</p></li>
+            <li><h3>Ten fake keys are laid out</h3><p>An npm token, AWS keys, a crypto wallet and seven more, where a real developer keeps them. Every run gets new ones, so a stolen key can be recognised anywhere.</p></li>
+            <li><h3>The wall closes</h3><p>Every internet address now leads back to Decoy. It writes down what was sent and passes nothing on.</p></li>
+            <li><h3>The package gets to work</h3><p>Decoy installs it, loads it and uses it. Each program it starts, file it writes and key it opens pulls on the rings. That is its print.</p></li>
+            <li><h3>Two prints are compared</h3><p>The update is held against the version you have. Fixed rules decide what counts as new. Then the computer is wiped clean.</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="recent band" id="recent" aria-labelledby="recent-title">
+        <h2 id="recent-title">What people's packages did</h2>
+        <div class="legend" id="legend"></div>
+        <div id="recent-list" class="gallery"></div>
+        <p class="recent-note">Each print shows what one version did in one run. It doesn't say who asked, and it isn't a claim that a package is harmful. Checks made by the hook or for a project aren't listed.</p>
+      </section>
+
+      <section class="daily band" id="daily" aria-labelledby="daily-title">
+        <h2 id="daily-title">Use it every day</h2>
+        <div class="daily-body">
+          <div>
+            <h3>When Claude Code installs something</h3>
+            <p>This hook, a small script Claude Code runs before each command, asks Decoy first. It blocks a package that steals, asks you about one that does something new, and stays quiet for the rest.</p>
+            <div id="hook-line"></div>
+            <p class="small">One file, nothing else to install. <a href="/decoy.mjs">Read it first.</a> The second line prints what to paste in your settings and changes nothing itself.</p>
+          </div>
+          <div>
+            <h3>Every morning</h3>
+            <p>Decoy tries the updates waiting in your own repo and opens a GitHub issue only when one of them behaves differently from the version you use.</p>
+            <div id="mornings"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="limits band" id="limits" aria-labelledby="limits-title">
+        <h2 id="limits-title">What Decoy can't tell you</h2>
+        <ul>
+          <li>Downloads are blocked, so you never see what a downloaded program would do.</li>
+          <li>A package can behave one day and not the next. A print shows these runs and nothing more.</li>
+          <li>Reading an environment variable (a setting kept in memory) leaves no trace unless it is sent somewhere.</li>
+          <li>Decoy's computer runs Linux. Tricks meant only for Mac or Windows stay hidden.</li>
+        </ul>
+      </section>
+    </div>
+    <noscript><p class="wrap notice">This page needs JavaScript to draw prints and run checks.</p></noscript>
+  </main>
+
+  <footer class="band foot">
+    <p>Decoy runs on two Fly.io Sprites, small computers that can be put back exactly as they were. One keeps the memory, the other takes the risk.</p>
+    <p>Made for Hack-mas 2026. <a href="https://github.com/juan-dm/decoy">Read the code</a></p>
+  </footer>
+  <div id="live" class="hidden-text" role="status" aria-live="polite"></div>
+</body>
+</html>
